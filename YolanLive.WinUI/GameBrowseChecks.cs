@@ -50,6 +50,7 @@ internal static class GameBrowseChecks
     }
     public static async Task RunAsync()
     {
+        await ProgressivePlatformResultsAsync();
         var a = new TestSite("A");
         var b = new TestSite("B");
         var catalogSite = new TestCatalogSite();
@@ -117,6 +118,35 @@ internal static class GameBrowseChecks
         }
         finally { MainVM.Sites = original; }
     }
+    private static async Task ProgressivePlatformResultsAsync()
+    {
+        var pending = new TaskCompletionSource<LiveCategoryResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slow = new TestSite("Slow") { Pending = pending.Task };
+        var fast = new TestSite("Fast");
+        var vm = new TestList(new()
+        {
+            new() { Site = slow, Category = new() { ID = "slow" } },
+            new() { Site = fast, Category = new() { ID = "fast" } }
+        });
+        var load = vm.LoadAsync();
+        var first = vm.Items.Single();
+        Check(!load.IsCompleted && first.Source == fast && !vm.ShowLoadingPlaceholder, "Fast platform waited for a slow platform.");
+        pending.SetResult(new() { Rooms = new() { new() { RoomID = "late", IsLive = true, Online = 999 } } });
+        await load;
+        Check(vm.Items.Count == 2 && ReferenceEquals(vm.Items[0], first) && vm.Items[1].Source == slow,
+            "Late platform moved the already visible cards.");
+
+        pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        slow.Pending = pending.Task;
+        var refresh = vm.RefreshAsync();
+        Check(!refresh.IsCompleted && vm.Items[0].Source == fast && !ReferenceEquals(vm.Items[0], first),
+            "A slow platform blocked successful refresh results.");
+        pending.SetException(new System.Net.Http.HttpRequestException("Isolated platform failure"));
+        await refresh;
+        Check(vm.CanRetry && vm.Items.Count == 2 && vm.Items[1].RoomID == "late",
+            "Partial refresh failed to keep the failed platform history and show retry feedback.");
+    }
+
     private static async Task CheckQualityPreferencesAsync()
     {
         var bili = new TestSite("哔哩哔哩直播");

@@ -7,18 +7,18 @@ A focused Windows game livestream viewer for Bilibili, Douyin, Huya and Douyu, b
 
 简洁的 Windows 游戏直播客户端。支持哔哩哔哩、抖音、虎牙和斗鱼，仅展示游戏分类，不显示弹幕。使用 WinUI 3，栏位采用磨砂材质，内容保持清晰。已经做过内存和磁盘频率的优化
 
-**已发布版本：v1.1.8 · Windows x64 · MIT**
+**已发布版本：v1.1.9 · Windows x64 · MIT**
 
-v1.1.8 调整首页和分类，新增「接着看」和游戏内「随便逛逛」。详见 [更新说明](RELEASE_NOTES.md)。
+v1.1.9 增加播放器「同游戏直播」，合并同名游戏，统一分类搜索，并让直播列表按平台逐批显示。详见 [更新说明](RELEASE_NOTES.md)。
 
 ## 下载
 
-- [安装版 YolanLive-1.1.8-x64-Setup.exe](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.1.8/YolanLive-1.1.8-x64-Setup.exe)
-- [便携版 YolanLive-x64.zip](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.1.8/YolanLive-x64.zip)
-- [SHA-256 校验文件](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.1.8/SHA256SUMS.txt)
+- [安装版 YolanLive-1.1.9-x64-Setup.exe](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.1.9/YolanLive-1.1.9-x64-Setup.exe)
+- [便携版 YolanLive-x64.zip](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.1.9/YolanLive-x64.zip)
+- [SHA-256 校验文件](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.1.9/SHA256SUMS.txt)
 - [所有发布版本](https://github.com/ShenShenSshen/YolanLive/releases)
 
-GitHub 安装包无法下载时，可尝试公共加速：[线路一](https://gh-proxy.org/https://github.com/ShenShenSshen/YolanLive/releases/download/v1.1.8/YolanLive-1.1.8-x64-Setup.exe) / [线路二](https://ghfast.top/https://github.com/ShenShenSshen/YolanLive/releases/download/v1.1.8/YolanLive-1.1.8-x64-Setup.exe)。两者是第三方服务，请与正式发布的 SHA-256 核对。旧客户端先安装 v1.1.3 及以上版本，后续更新才会自动使用加速；公共源及 GitHub API 的可用性仍取决于网络。
+GitHub 安装包无法下载时，可尝试公共加速：[线路一](https://gh-proxy.org/https://github.com/ShenShenSshen/YolanLive/releases/download/v1.1.9/YolanLive-1.1.9-x64-Setup.exe) / [线路二](https://ghfast.top/https://github.com/ShenShenSshen/YolanLive/releases/download/v1.1.9/YolanLive-1.1.9-x64-Setup.exe)。两者是第三方服务，请与正式发布的 SHA-256 核对。旧客户端先安装 v1.1.3 及以上版本，后续更新才会自动使用加速；公共源及 GitHub API 的可用性仍取决于网络。
 
 安装版默认安装到当前用户目录，创建开始菜单入口，默认创建桌面快捷方式，可取消。便携版解压后运行 `YolanLive.exe`，请保留整个目录。
 
@@ -47,9 +47,10 @@ GitHub 安装包无法下载时，可尝试公共加速：[线路一](https://gh
 ## 功能
 
 - **四个平台，游戏优先**：首页支持哔哩哔哩、抖音、虎牙和斗鱼切换。搜索、关注及历史统一管理。
-- **浏览记忆与找游戏**：首页恢复最后的平台，最近观看的房间仍在直播时显示「接着看」。分类按游戏汇总目录，进入游戏后可筛选对应平台。每个平台可固定最多 6 个常看游戏到首页。
+- **浏览记忆与找游戏**：首页恢复最后的平台，最近观看的房间仍在直播时显示「接着看」。分类合并写法略有不同的同名游戏，输入可即时筛游戏，回车可搜索直播或打开房间链接。进入游戏后可筛选对应平台，直播列表按平台返回顺序显示。每个平台可固定最多 6 个常看游戏到首页。
 - **清晰的搜索结果**：显示平台标识和接口已提供的开播状态，直播标题可悬停查看全文。
 - **随便逛逛**：侧栏从四个平台的游戏首页随机选房。游戏详情按当前游戏和平台筛选随机选房，前后切换与预取沿用本轮范围。
+- **同游戏切房**：从游戏详情进房后，在播放器打开「同游戏直播」，按进房时的平台范围边看边挑选。候选线路就绪后在当前播放器切换。
 - **轻量播放器**：清晰度与线路切换、截图、全屏、置顶小窗、独立窗口播放；双击全屏、空格暂停，底栏调节音量与视频亮度；无边框模式支持按住视频拖动，控件自动隐藏。
 - **有限断流恢复**：最多重试 3 次，重新检查房间及播放地址；确认停播时停止，离开房间取消。
 - **浏览与播放窗口**：浏览时自由调整大小或最大化，返回恢复原窗口状态；播放保留 16:9 区域尺寸预设，主窗口和独立窗口分别记住位置。

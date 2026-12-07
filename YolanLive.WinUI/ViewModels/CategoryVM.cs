@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Threading;
 using System.Linq;
+using System.Text;
 namespace YolanLive.WinUI.ViewModels;
 public class CategoryVM : BaseViewModel
 {
@@ -31,6 +32,7 @@ public class CategoryVM : BaseViewModel
         get => filterText;
         set
         {
+            value ??= "";
             if (filterText == value) return;
             filterText = value;
             ShowGroup(selectedGroup);
@@ -98,12 +100,19 @@ public class CategoryVM : BaseViewModel
                     .Where(game => game.ID != "0" && !string.IsNullOrWhiteSpace(game.Name))
                     .Select(game => (group: DirectoryGroup(site.SiteType, group.ID),
                         source: new LiveGameSource { Site = site.LiveSite, Category = game })))).ToArray();
-            directoryGames = GameBrowse.MergeCategories(entries.Select(e => e.source));
+            directoryGames = entries.Select(e => e.source)
+                .GroupBy(source => GameNameKey(source.Category.Name), StringComparer.OrdinalIgnoreCase)
+                .Select(group => new LiveGameCategory
+                {
+                    Name = group.Key == "暗区突围无限" ? "暗区突围：无限" : group.First().Category.Name.Trim(),
+                    Pic = group.Select(source => source.Category.Pic).FirstOrDefault(pic => !string.IsNullOrWhiteSpace(pic)),
+                    Sources = group.DistinctBy(source => (source.Site.Name, source.Category.ParentID, source.Category.ID)).ToList()
+                }).OrderBy(game => game.Name).ToList();
             foreach (var game in directoryGames)
                 if (game.Pic?.StartsWith("//", StringComparison.Ordinal) == true) game.Pic = "https:" + game.Pic;
-            directoryGroups = entries.GroupBy(e => e.group).ToDictionary(
+            directoryGroups = entries.GroupBy(entry => entry.group).ToDictionary(
                 group => group.Key,
-                group => group.Select(entry => entry.source.Category.Name.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase));
+                group => group.Select(entry => GameNameKey(entry.source.Category.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase));
 
             Groups.Clear();
             Groups.Add(new LiveCategory { ID = "all", Name = "全部" });
@@ -129,6 +138,10 @@ public class CategoryVM : BaseViewModel
             }
         }
     }
+
+    // Fold spelling differences only. Preserve meaningful characters and edition suffixes.
+    private static string GameNameKey(string name) => new(name.Normalize(NormalizationForm.FormKC)
+        .Where(character => !char.IsWhiteSpace(character) && character != ':').ToArray());
 
     private static string DirectoryGroup(LiveSite site, string id) => (site, id) switch
     {
@@ -190,7 +203,12 @@ public class CategoryVM : BaseViewModel
         if (combined)
         {
             directoryGroups.TryGetValue(group?.ID ?? "all", out var names);
-            var matches = directoryGames.Where(game => (names == null || names.Contains(game.Name)) && ListProjection.Matches(FilterText, game.Name));
+            var query = GameNameKey(FilterText);
+            var filteringDirectory = !string.IsNullOrWhiteSpace(FilterText);
+            var matches = directoryGames.Where(game => filteringDirectory
+                ? query.Length == 0 ? ListProjection.Matches(FilterText, game.Name)
+                    : GameNameKey(game.Name).Contains(query, StringComparison.OrdinalIgnoreCase)
+                : names == null || names.Contains(GameNameKey(game.Name)));
             ListProjection.Sync(Items, matches);
             EmptyMessage = string.IsNullOrWhiteSpace(FilterText) ? "暂无可用游戏分类" : "没有找到匹配的游戏，试试其他名称";
             IsEmpty = Items.Count == 0;

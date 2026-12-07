@@ -39,15 +39,22 @@ namespace YolanLive.WinUI
 
         private AutoSuggestBox headerSearch;
         private Button compactSearch;
-        internal string GlobalSearchText { get => headerSearch?.Text ?? searchBox.Text; set { searchBox.Text = value; if (headerSearch != null) headerSearch.Text = value; } }
+        private bool headerFiltersGames;
+        internal string GlobalSearchText
+        {
+            get => headerFiltersGames ? searchBox.Text : headerSearch?.Text ?? searchBox.Text;
+            set { searchBox.Text = value; if (headerSearch != null && !headerFiltersGames) headerSearch.Text = value; }
+        }
 
-        internal void SetHeaderSearch(AutoSuggestBox search, Button compact = null)
+        internal void SetHeaderSearch(AutoSuggestBox search, Button compact = null, bool filtersGames = false)
         {
             if (headerSearch == search && compactSearch == compact) return;
-            if (search != null) search.Text = headerSearch?.Text ?? searchBox.Text;
-            else if (headerSearch != null) searchBox.Text = headerSearch.Text;
+            var globalText = GlobalSearchText;
+            searchBox.Text = globalText;
+            if (search != null && !filtersGames) search.Text = globalText;
             headerSearch = search;
             compactSearch = compact;
+            headerFiltersGames = filtersGames;
             navigationView.AutoSuggestBox = null;
         }
 

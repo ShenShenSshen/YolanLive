@@ -1,5 +1,6 @@
 using YolanLive.Core.Models;
 using YolanLive.WinUI.Helper;
+using YolanLive.WinUI.Models;
 using YolanLive.WinUI.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -97,7 +98,7 @@ public sealed partial class CategoryDetailPage : Page
                 Utils.ShowMessageToast("当前范围暂无可观看的直播，请稍后再试");
                 return;
             }
-            MessageCenter.OpenLiveRoom(selected.Room.Source, selected.Room, new RandomBrowseSession(selected.Room, selected, scope));
+            MessageCenter.OpenLiveRoom(selected.Room.Source, selected.Room, new RandomBrowseSession(selected.Room, selected, scope), CaptureGameScope());
         }
         catch (OperationCanceledException)
         {
@@ -121,6 +122,9 @@ public sealed partial class CategoryDetailPage : Page
     {
         if (e.ClickedItem is not LiveRoomItem room) return;
         CancelRandomPick();
-        MessageCenter.OpenLiveRoom(room.Source, room);
+        MessageCenter.OpenLiveRoom(room.Source, room, null, CaptureGameScope());
     }
+
+    private GamePlaybackScope CaptureGameScope() => new(categoryDetailVM.Category.Name,
+        GamePlatforms.SelectedItem as string ?? "全部平台", categoryDetailVM.GetActiveSources(), categoryDetailVM.Items);
 }

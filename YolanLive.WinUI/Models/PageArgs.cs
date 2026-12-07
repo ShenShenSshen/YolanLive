@@ -12,5 +12,6 @@ namespace YolanLive.WinUI.Models
         public ILiveSite Site { get; set; }
         public object Data { get; set; }
         internal YolanLive.WinUI.Helper.RandomBrowseSession RandomSession { get; set; }
+        internal GamePlaybackScope GameScope { get; set; }
     }
 }

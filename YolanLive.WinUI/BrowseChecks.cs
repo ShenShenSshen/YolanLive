@@ -102,6 +102,7 @@ internal static class BrowseChecks
         secondary.Groups[0].Children[0].ID = "same-game-second-partition";
         secondary.Groups[0].Children[0].Pic = "ms-appx:///Assets/YolanLive.png";
         secondary.Groups.RemoveAt(1);
+        secondary.Groups[0].Children[0].Name = "测试：游戏";
         var first = new Site { SiteType = LiveSite.Bilibili, Name = primary.PreviewName, LiveSite = primary };
         var second = new Site { SiteType = LiveSite.Douyin, Name = secondary.PreviewName, LiveSite = secondary };
         var report = System.IO.Path.Combine(AppPaths.EnsureDirectory(), "home-category-check.log");
@@ -144,12 +145,12 @@ internal static class BrowseChecks
             var grid = (Microsoft.UI.Xaml.Controls.GridView)directory.FindName("GamesGrid");
             window.Root.Content = directory;
             await Until(() => grid.Items.Count == 2);
-            var localSearch = (Microsoft.UI.Xaml.Controls.AutoSuggestBox)directory.FindName("GameFilter");
-            localSearch.Text = "测试游戏";
+            var localSearch = (Microsoft.UI.Xaml.Controls.AutoSuggestBox)directory.FindName("HeaderSearch");
+            localSearch.Text = "测试 游戏";
             await Until(() => grid.Items.Count == 1);
             var game = (LiveGameCategory)grid.Items[0];
             Check(game.Sources.Count == 2 && game.Pic == secondary.Groups[0].Children[0].Pic, "Merged game lost one platform or its available artwork.");
-            Pass("game-first directory merges exact matches, preserves both IDs and searches locally");
+            Pass("game-first directory merges whitespace/colon variants, preserves both IDs and searches locally");
 
             var frame = new Microsoft.UI.Xaml.Controls.Frame();
             window.Root.Content = frame;
@@ -191,6 +192,9 @@ internal static class BrowseChecks
                 Check(opened.Site == secondary && opened.RandomSession != null &&
                     ((LiveRoomItem)opened.Data).RoomID == "shared-id" && secondary.LastPartition == "same-game-second-partition",
                     "Native game random button did not pass the selected game and platform to the player.");
+                Check(opened.GameScope?.PlatformLabel == second.Label && opened.GameScope.GameName == game.Name &&
+                    opened.GameScope.Sources.Single().Site == secondary && opened.GameScope.Rooms.All(room => room.Source == secondary),
+                    "Entering the filtered game did not preserve its exact platform scope.");
                 opened.RandomSession.End();
             }
             finally { MessageCenter.NavigatePageEvent -= Capture; }
@@ -198,7 +202,7 @@ internal static class BrowseChecks
 
             window.Root.Content = directory;
             await Until(() => directory.IsLoaded && grid.Items.Count == 1);
-            Check(localSearch.Text == "测试游戏" && ReferenceEquals(game, grid.Items[0]), "Reopening the directory lost the filter or reloaded its cards.");
+            Check(localSearch.Text == "测试 游戏" && ReferenceEquals(game, grid.Items[0]), "Reopening the directory lost the filter or reloaded its cards.");
             Pass("returning preserves the game search and the card instance");
             Environment.ExitCode = 0;
         }

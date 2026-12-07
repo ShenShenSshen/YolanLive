@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Windowing;
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using Windows.UI.ViewManagement;
 
 namespace YolanLive.WinUI.Helper;
@@ -23,10 +24,10 @@ public static class PageDesign
         if ((bool)change.NewValue) search.QuerySubmitted += SearchSubmitted;
     }
     private static async void SearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
-    {
-        var shell = GetShell(sender);
-        if (shell != null) await shell.SubmitSearchAsync(args.QueryText);
-    }
+        => await SubmitSearchAsync(sender, args.QueryText);
+
+    internal static Task SubmitSearchAsync(DependencyObject source, string query)
+        => GetShell(source)?.SubmitSearchAsync(query) ?? Task.CompletedTask;
     public static readonly DependencyProperty CompactSearchProperty = DependencyProperty.RegisterAttached(
         "CompactSearch", typeof(bool), typeof(PageDesign), new PropertyMetadata(false, OnCompactSearchChanged));
     public static bool GetCompactSearch(DependencyObject value) => (bool)value.GetValue(CompactSearchProperty);
@@ -41,6 +42,11 @@ public static class PageDesign
     internal static void OpenSearch(Button button)
     {
         if (button == null) return;
+        if (GetPage(button) is Views.CategoryPage)
+        {
+            button.Flyout?.ShowAt(button);
+            return;
+        }
         var shell = GetShell(button);
         if (button.Flyout == null)
         {
@@ -133,7 +139,8 @@ public static class PageDesign
             var compactSearch = root.FindName("CompactSearch") as Button;
             if (compactSearch != null) compactSearch.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
             if (root.FindName("PageTitle") is TextBlock title) title.MaxWidth = show ? 112 : Math.Max(32, innerWidth - actionWidth - 36 - 3 * plainHeader.ColumnSpacing);
-            if (root.IsLoaded && plainShell?.ActivePage == GetPage(root)) plainShell.SetHeaderSearch(plainSearch, compactSearch);
+            if (root.IsLoaded && plainShell?.ActivePage == GetPage(root))
+                plainShell.SetHeaderSearch(plainSearch, compactSearch, plainShell.ActivePage is Views.CategoryPage);
             return;
         }
     }

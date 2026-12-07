@@ -125,6 +125,12 @@ internal sealed class RandomBrowseSession
         if (choice.IsNew) rooms.Add(choice.Room);
         position = choice.Index;
     }
+    internal void CommitManual(LiveRoomItem room)
+    {
+        var index = rooms.FindIndex(item => item.Source == room.Source && item.RoomID == room.RoomID);
+        Commit(new RandomRoomChoice(room, index < 0 ? rooms.Count : index, index < 0));
+    }
+
     internal void End()
     {
         lock (prefetchGate)

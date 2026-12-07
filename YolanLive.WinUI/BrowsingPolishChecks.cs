@@ -92,7 +92,7 @@ internal static class BrowsingPolishChecks
             });
             var page = new Views.CategoryPage();
             var games = (GridView)page.FindName("GamesGrid");
-            var filter = (AutoSuggestBox)page.FindName("GameFilter");
+            var filter = (AutoSuggestBox)page.FindName("HeaderSearch");
             await Case("Category local search reflows and empty filtered results survive cached return", async () =>
             {
                 window.Root.Content = page; window.Activate();
@@ -100,19 +100,20 @@ internal static class BrowsingPolishChecks
                 foreach (var width in new[] { 1280, 640 })
                 {
                     window.AppWindow.Resize(new SizeInt32(width, 850)); await Task.Delay(100); page.UpdateLayout();
-                    var tools = (Grid)page.FindName("CategoryTools");
-                    var compact = (Button)page.FindName("CompactGameFilter");
-                    Check((compact.Visibility == Visibility.Visible) == (tools.ActualWidth < 640), "Local search did not compact without adding a navigation row.");
-                    if (compact.Visibility == Visibility.Visible)
+                    var compact = (Button)page.FindName("CompactSearch");
+                    var isCompact = compact.Visibility == Visibility.Visible;
+                    Check(isCompact != (filter.Visibility == Visibility.Visible), "Category search exposed both entry points.");
+                    var input = isCompact ? (AutoSuggestBox)page.FindName("CompactQuery") : filter;
+                    if (isCompact)
                     {
-                        compact.Flyout.ShowAt(compact); await Task.Delay(80);
-                        Check(filter.Focus(FocusState.Keyboard), "Compact game search cannot receive keyboard focus.");
+                        compact.Flyout.ShowAt(compact); await Task.Delay(100);
+                        Check(input.Focus(FocusState.Keyboard), "Compact game search cannot receive keyboard focus.");
                     }
-                    Check(filter.ActualWidth > 100 && filter.ActualWidth <= tools.ActualWidth, "Local game search was clipped.");
-                    Check(Grid.GetRow(compact) == 0, "Local search added an unnecessary row.");
-                    filter.Text = "Alpha"; await Task.Delay(30);
-                    Check(games.Items.Count == 1 && ((LiveGameCategory)games.Items[0]).Name == "Alpha", "Compact search lost its existing live filter binding.");
-                    Check(((FrameworkElement)page.FindName("FilterMarker")).Visibility == Visibility.Visible, "Active compact filter is not indicated: width=" + width + "; input=" + filter.Text + "; name=" + Microsoft.UI.Xaml.Automation.AutomationProperties.GetName((Button)page.FindName("CompactGameFilter")));
+                    Check(input.ActualWidth >= 180 && input.ActualWidth < width, "Game search was clipped.");
+                    input.Text = "Alpha"; await Task.Delay(30);
+                    Check(filter.Text == input.Text && games.Items.Count == 1 && ((LiveGameCategory)games.Items[0]).Name == "Alpha",
+                        "Unified search lost its local filter while switching widths.");
+                    Check(((FrameworkElement)page.FindName("FilterMarker")).Visibility == Visibility.Visible, "Active category search filter is not indicated.");
                     compact.Flyout.Hide();
                 }
                 filter.Text = "no-match"; await Task.Delay(50);

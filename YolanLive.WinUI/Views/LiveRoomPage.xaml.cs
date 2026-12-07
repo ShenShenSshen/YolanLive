@@ -158,6 +158,7 @@ namespace YolanLive.WinUI.Views
             toolbarFade = null;
             toolbarPopupCount = 0;
             EndRandomBrowse();
+            EndSameGameBrowse();
             recovery.Cancel();
             playGeneration++;
             liveRoomVM.CancelPendingPlayback();
@@ -180,7 +181,7 @@ namespace YolanLive.WinUI.Views
             playbackWindow = null;
         }
         private void PlaybackWindow_Closed(object sender, WindowEventArgs args)
-        { closingWindow = true; EndRandomBrowse(); StopPlay(false); ReleasePlayer(); }
+        { closingWindow = true; EndRandomBrowse(); EndSameGameBrowse(); StopPlay(false); ReleasePlayer(); }
         private void ReleasePlayer()
         {
             ProtectedCursor = null;
@@ -527,32 +528,9 @@ namespace YolanLive.WinUI.Views
                     interopMSS = null;
                 }
 
-                var config = new MediaSourceConfig();
-                config.FFmpegOptions.Add("rtsp_transport", "tcp");
-                config.FFmpegOptions.Add("rw_timeout", "15000000");
-                var decoder = SettingHelper.GetValue<int>(SettingHelper.VIDEO_DECODER, 0);
-                switch (decoder)
-                {
-                    case 1:
-                        config.Video.VideoDecoderMode = VideoDecoderMode.ForceSystemDecoder;
-                        break;
-                    case 2:
-                        config.Video.VideoDecoderMode = VideoDecoderMode.ForceFFmpegSoftwareDecoder;
-                        break;
-                    default:
-                        config.Video.VideoDecoderMode = VideoDecoderMode.Automatic;
-                        break;
-                }
-                if (liveRoomVM.SiteName == "哔哩哔哩直播")
-                {
-                    config.FFmpegOptions.Add("user_agent", "Mozilla/5.0 BiliDroid/1.12.0 (bbcallen@gmail.com)");
-                    config.FFmpegOptions.Add("referer", "https://live.bilibili.com/");
-                }
-                if (liveRoomVM.SiteName == "虎牙直播") config.FFmpegOptions.Add("referer", "https://www.huya.com/");
-                if (liveRoomVM.SiteName == "斗鱼直播") config.FFmpegOptions.Add("referer", "https://www.douyu.com/");
                 try
                 {
-                    var source = await FFmpegMediaSource.CreateFromUriAsync(url, config);
+                    var source = await OpenMediaSourceAsync(url, liveRoomVM.SiteName);
                     if (generation != playGeneration || closingWindow || !IsLoaded) { source.Dispose(); return false; }
                     interopMSS = source;
                 }
@@ -576,6 +554,34 @@ namespace YolanLive.WinUI.Views
                 return false;
             }
 
+        }
+
+        private static async Task<FFmpegMediaSource> OpenMediaSourceAsync(string url, string siteName)
+        {
+            var config = new MediaSourceConfig();
+            config.FFmpegOptions.Add("rtsp_transport", "tcp");
+            config.FFmpegOptions.Add("rw_timeout", "15000000");
+            var decoder = SettingHelper.GetValue<int>(SettingHelper.VIDEO_DECODER, 0);
+            switch (decoder)
+            {
+                case 1:
+                    config.Video.VideoDecoderMode = VideoDecoderMode.ForceSystemDecoder;
+                    break;
+                case 2:
+                    config.Video.VideoDecoderMode = VideoDecoderMode.ForceFFmpegSoftwareDecoder;
+                    break;
+                default:
+                    config.Video.VideoDecoderMode = VideoDecoderMode.Automatic;
+                    break;
+            }
+            if (siteName == "哔哩哔哩直播")
+            {
+                config.FFmpegOptions.Add("user_agent", "Mozilla/5.0 BiliDroid/1.12.0 (bbcallen@gmail.com)");
+                config.FFmpegOptions.Add("referer", "https://live.bilibili.com/");
+            }
+            if (siteName == "虎牙直播") config.FFmpegOptions.Add("referer", "https://www.huya.com/");
+            if (siteName == "斗鱼直播") config.FFmpegOptions.Add("referer", "https://www.douyu.com/");
+            return await FFmpegMediaSource.CreateFromUriAsync(url, config);
         }
 
         private async void PlayError()
@@ -697,6 +703,7 @@ namespace YolanLive.WinUI.Views
         protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
         {
             EndRandomBrowse();
+            EndSameGameBrowse();
             StopPlay();
 
             KeyDown -= Page_KeyDown;
@@ -710,6 +717,7 @@ namespace YolanLive.WinUI.Views
             {
                 pageArgs = e.Parameter as PageArgs;
                 randomSession = pageArgs.RandomSession;
+                sameGameCandidates = pageArgs.GameScope?.Rooms;
                 UpdateRandomBrowseControls();
                 LoadSetting();
 
@@ -736,7 +744,7 @@ namespace YolanLive.WinUI.Views
         private void UpdateRandomBrowseControls()
         {
             var active = randomSession != null && !randomSession.Ended;
-            var busy = randomSwitchOperation != null;
+            var busy = randomSwitchOperation != null || sameGameSwitch != null;
             foreach (var button in new[] { RandomPrevious })
             {
                 button.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
@@ -752,7 +760,7 @@ namespace YolanLive.WinUI.Views
 
         private async void RandomBrowse_Click(object sender, RoutedEventArgs e)
         {
-            if (randomSession == null || randomSession.Ended || randomSwitchOperation != null) return;
+            if (randomSession == null || randomSession.Ended || randomSwitchOperation != null || sameGameSwitch != null) return;
             var forward = ReferenceEquals(sender, RandomNext) || ReferenceEquals(sender, MiniOverflowNext);
             var session = randomSession;
             var operation = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -950,6 +958,10 @@ namespace YolanLive.WinUI.Views
             var rightWidth = WindowSizeButton.Width + DirectFullscreenButton.Width + (overflow ? 40 + 2 * spacing : 120 + 4 * spacing);
             var optionGap = availableWidth >= 1100 ? 16 : 12;
             var middleWidth = availableWidth - 2 * padding - 72 - playWidth - soundWidth - rightWidth;
+            var hasSameGame = pageArgs?.GameScope != null;
+            var sameGameWidth = SameGameButton.Width + spacing;
+            var showSameGame = hasSameGame && !isMini && !overflow && middleWidth - sameGameWidth >= 256 + optionGap;
+            if (showSameGame) middleWidth -= sameGameWidth;
             var compact = isMini || middleWidth < 256 + optionGap;
             var optionWidth = Math.Clamp(Math.Min(availableWidth * .16, (middleWidth - optionGap) / 2), 128, 190);
             QualityFrame.Width = LineFrame.Width = optionWidth;
@@ -969,6 +981,9 @@ namespace YolanLive.WinUI.Views
             BottomBtnExitMiniWindows.Visibility = UsesExternalToolbar ? Visibility.Visible : Visibility.Collapsed;
             // Keep the small rail to three groups with full-size buttons.
             MiniOverflowPrevious.Visibility = MiniOverflowNext.Visibility = compact && random ? Visibility.Visible : Visibility.Collapsed;
+            SameGameButton.Visibility = showSameGame ? Visibility.Visible : Visibility.Collapsed;
+            OverflowSameGame.Visibility = hasSameGame && !showSameGame && !compact ? Visibility.Visible : Visibility.Collapsed;
+            MiniSameGame.Visibility = hasSameGame && compact ? Visibility.Visible : Visibility.Collapsed;
             MiniOverflowPrevious.IsEnabled = RandomPrevious.IsEnabled;
             MiniOverflowNext.IsEnabled = RandomNext.IsEnabled;
         }
@@ -1275,6 +1290,7 @@ namespace YolanLive.WinUI.Views
 
         private void BottomBtnRefresh_Click(object sender, RoutedEventArgs e)
         {
+            sameGameSwitch?.Cancel();
             recovery.Reset();
             PlaybackFailure.Visibility = Visibility.Collapsed;
             if (liveRoomVM.Loading) return;

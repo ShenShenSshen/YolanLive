@@ -28,13 +28,14 @@ namespace YolanLive.WinUI.Helper
         public static event EventHandler UpdateFavoriteEvent;
         public static event EventHandler UpdatePanelDisplayModeEvent;
         public static void OpenLiveRoom(ILiveSite liveSite, LiveRoomItem item) => OpenLiveRoom(liveSite, item, null);
-        internal async static void OpenLiveRoom(ILiveSite liveSite, LiveRoomItem item, RandomBrowseSession randomSession)
+        internal async static void OpenLiveRoom(ILiveSite liveSite, LiveRoomItem item, RandomBrowseSession randomSession, GamePlaybackScope gameScope = null)
         {
             var arg = new PageArgs()
             {
                 Site = liveSite,
                 Data = item,
-                RandomSession = randomSession
+                RandomSession = randomSession,
+                GameScope = gameScope
             };
 
             // 如果是哔哩哔哩

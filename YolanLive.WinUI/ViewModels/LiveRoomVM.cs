@@ -188,23 +188,7 @@ namespace YolanLive.WinUI.ViewModels
                 var result = prepared?.GetFreshDetail(site, roomId) ?? await site.GetRoomDetail(roomId, operation.Token).WaitAsync(operation.Token);
                 if (generation != loadGeneration) return;
                 operation.Token.ThrowIfCancellationRequested();
-                detail = result;
-                RoomID = result.RoomID;
-
-                Online = result.Online;
-                Title = result.Title;
-                SetWindowTitle();
-
-                Name = result.UserName;
-                MessageCenter.ChangeTitle(Title + " - " + Name, Site);
-                if (!string.IsNullOrEmpty(result.UserAvatar))
-                {
-                    Photo = result.UserAvatar;
-                }
-                Living = result.Status;
-                //检查收藏情况
-                FavoriteID = DatabaseHelper.CheckFavorite(RoomID, Site.Name);
-                IsFavorite = FavoriteID != null;
+                ApplyRoomDetail(result);
 
                 if (detail.Status)
                 {
@@ -225,13 +209,7 @@ namespace YolanLive.WinUI.ViewModels
                     // var u = await Site.GetPlayUrls(result, q[0]);
                     //ChangedPlayUrl?.Invoke(this, u[0]);
                 }
-                DatabaseHelper.AddHistory(new Models.HistoryItem()
-                {
-                    Photo = Photo,
-                    RoomID = RoomID,
-                    SiteName = Site.Name,
-                    UserName = Name
-                });
+                RecordHistory();
 
             }
             catch (OperationCanceledException) when (operation.IsCancellationRequested)
@@ -247,6 +225,63 @@ namespace YolanLive.WinUI.ViewModels
                 operation.Dispose();
             }
         }
+
+        internal sealed record PreparedPlayback(LiveRoomDetail Detail, List<LivePlayQuality> Qualities,
+            LivePlayQuality Quality, List<PlayurlLine> Lines);
+
+        internal static async Task<PreparedPlayback> PreparePlaybackAsync(LiveRoomItem room, CancellationToken token)
+        {
+            var site = room.Source;
+            var result = await site.GetRoomDetail(room.RoomID, token).WaitAsync(token);
+            if (!result.Status || result.IsRecord) return null;
+            var qualities = await site.GetPlayQuality(result, token).WaitAsync(token);
+            var quality = GetPreferredQuality(site, qualities);
+            if (quality == null) throw new InvalidOperationException("该直播间暂无可用画质");
+            var urls = await site.GetPlayUrls(result, quality, token).WaitAsync(token);
+            token.ThrowIfCancellationRequested();
+            return new(result, qualities, quality, BuildLines(urls.Where(url => !string.IsNullOrWhiteSpace(url))));
+        }
+
+        internal void CommitPreparedPlayback(LiveRoomItem room, PreparedPlayback prepared, PlayurlLine line)
+        {
+            CancelPendingPlayback();
+            Site = room.Source;
+            RoomId = room.RoomID;
+            ApplyRoomDetail(prepared.Detail);
+            restoringQuality = suppressPlayback = true;
+            try
+            {
+                Qualities = prepared.Qualities;
+                CurrentQuality = prepared.Quality;
+                Lines = prepared.Lines;
+                CurrentLine = line;
+            }
+            finally { restoringQuality = suppressPlayback = false; }
+            RecordHistory();
+        }
+
+        private void ApplyRoomDetail(LiveRoomDetail result)
+        {
+            detail = result;
+            RoomID = result.RoomID;
+            Online = result.Online;
+            Title = result.Title;
+            SetWindowTitle();
+            Name = result.UserName;
+            MessageCenter.ChangeTitle(Title + " - " + Name, Site);
+            Photo = result.UserAvatar ?? "";
+            Living = result.Status;
+            FavoriteID = DatabaseHelper.CheckFavorite(RoomID, Site.Name);
+            IsFavorite = FavoriteID != null;
+        }
+
+        private void RecordHistory() => DatabaseHelper.AddHistory(new Models.HistoryItem
+        {
+            Photo = Photo, RoomID = RoomID, SiteName = Site.Name, UserName = Name
+        });
+
+        private static List<PlayurlLine> BuildLines(IEnumerable<string> urls) => urls
+            .Select((url, index) => new PlayurlLine { Url = url, Name = "线路" + (index + 1) }).ToList();
 
         internal static LivePlayQuality GetPreferredQuality(ILiveSite site, List<LivePlayQuality> available)
         {
@@ -304,17 +339,7 @@ namespace YolanLive.WinUI.ViewModels
                     Utils.ShowMessageToast("加载播放地址失败");
                     return;
                 }
-                List<PlayurlLine> ls = new List<PlayurlLine>();
-                for (int i = 0; i < data.Count; i++)
-                {
-                    ls.Add(new PlayurlLine()
-                    {
-                        Name = $"线路{i + 1}",
-                        Url = data[i]
-                    });
-                }
-
-                Lines = ls;
+                Lines = BuildLines(data);
                 CurrentLine = Lines[0];
             }
             catch (OperationCanceledException) when (operation.IsCancellationRequested)
@@ -358,7 +383,7 @@ namespace YolanLive.WinUI.ViewModels
             {
                 Qualities = available;
                 CurrentQuality = quality;
-                Lines = urls.Select((url, index) => new PlayurlLine { Url = url, Name = "线路" + (index + 1) }).ToList();
+                Lines = BuildLines(urls);
                 CurrentLine = Lines[0];
             }
             finally { restoringQuality = suppressPlayback = false; }

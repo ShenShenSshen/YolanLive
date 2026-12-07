@@ -47,8 +47,6 @@ public abstract class LiveRoomListVM : BaseViewModel
         try
         {
             var activeSources = replace ? null : sources;
-            var activePages = replace ? new Dictionary<LiveGameSource, int>() : pages;
-            var activeFinished = replace ? new HashSet<LiveGameSource>() : finished;
             if (activeSources == null)
             {
                 var loaded = await GetSourcesAsync(cancellation);
@@ -57,73 +55,88 @@ public abstract class LiveRoomListVM : BaseViewModel
                 if (!replace) sources = loaded;
             }
             if (current != generation) return;
-            var batches = await Task.WhenAll(activeSources.Where(s => !activeFinished.Contains(s)).Select(async source =>
-            {
-                try
-                {
-                    var page = activePages.TryGetValue(source, out var next) ? next : 1;
-                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-                    timeout.CancelAfter(TimeSpan.FromSeconds(20));
-                    var result = await FetchAsync(source, page, timeout.Token);
-                    return (source, page, result, error: (Exception)null);
-                }
-                catch (Exception ex) when (!cancellation.IsCancellationRequested) { return (source, page: 0, result: (LiveCategoryResult)null, error: ex); }
-            }));
-            if (current != generation) return;
-            var rooms = new List<LiveRoomItem>();
-            foreach (var batch in batches)
-            {
-                if (batch.error != null)
-                {
-                    activeFinished.Add(batch.source);
-                    LogHelper.Log(batch.source.Site.Name + "直播列表读取失败", LogType.ERROR, batch.error);
-                    continue;
-                }
-                activePages[batch.source] = batch.page + 1;
-                if (!batch.result.HasMore) activeFinished.Add(batch.source);
-                foreach (var room in batch.result.Rooms)
-                {
-                    if (LiveOnly && room.IsLive != true) continue;
-                    room.Source = batch.source.Site;
-                    rooms.Add(DisplayRoom(room));
-                }
-            }
-            var failedBatch = batches.FirstOrDefault(b => b.error != null || b.result?.Error != null);
-            var error = failedBatch.error ?? failedBatch.result?.Error;
-            var unknownOnly = LiveOnly && rooms.Count == 0 && batches.Any(b => b.result?.Rooms.Any(r => r.IsLive == null) == true);
-            EmptyMessage = error != null ? RequestErrorMessage.Report(error, failedBatch.source.Site.Name) :
-                unknownOnly ? "部分开播状态查询失败，请稍后重试" : NoRoomsMessage;
-            var failed = error != null || unknownOnly;
-            CanRetry = failed;
-            if (replace && failed)
-            {
-                if (LiveOnly)
-                {
-                    var stopped = batches.SelectMany(b => (b.result?.Rooms ?? new List<LiveRoomItem>())
-                        .Where(r => r.IsLive == false).Select(r => b.source.Site.Name + ":" + r.RoomID)).ToHashSet();
-                    foreach (var room in Items.Where(r => stopped.Contains(r.Source.Name + ":" + r.RoomID)).ToArray()) Items.Remove(room);
-                }
-                CanLoadMore = false;
-                StatusMessage = Items.Count > 0 ? "刷新失败，保留上次内容。" + EmptyMessage : "";
-                return;
-            }
             if (replace)
             {
                 sources = activeSources;
-                pages.Clear(); foreach (var entry in activePages) pages[entry.Key] = entry.Value;
-                finished.Clear(); foreach (var source in activeFinished) finished.Add(source);
-                Items.Clear();
+                pages.Clear();
+                finished.Clear();
             }
-            var keys = new HashSet<string>(Items.Select(r => r.Source.Name + ":" + r.RoomID));
-            foreach (var room in rooms.OrderByDescending(r => r.Online))
+
+            var pending = activeSources.Where(source => !finished.Contains(source))
+                .GroupBy(source => source.Site)
+                .Select(platform => Task.WhenAll(platform.Select(source => FetchBatchAsync(
+                    source, pages.GetValueOrDefault(source, 1), cancellation)))).ToList();
+            var activePlatforms = activeSources.Select(source => source.Site.Name).ToHashSet();
+            var previous = replace ? Items.Where(room => activePlatforms.Contains(room.Source.Name)).ToList() : new List<LiveRoomItem>();
+            if (replace && pending.Count == 0) Items.Clear();
+            var fresh = new List<LiveRoomItem>();
+            var keys = (replace ? Enumerable.Empty<LiveRoomItem>() : Items).Select(RoomKey).ToHashSet();
+            var failedPlatforms = new List<string>();
+            string failureMessage = null;
+
+            while (pending.Count > 0)
             {
-                if (Items.Count >= MaxCachedRooms) break;
-                if (keys.Add(room.Source.Name + ":" + room.RoomID)) Items.Add(room);
+                var completed = await Task.WhenAny(pending).WaitAsync(cancellation);
+                pending.Remove(completed);
+                var batches = await completed;
+                if (current != generation) return;
+
+                var platform = batches[0].Source.Site;
+                var available = new List<LiveRoomItem>();
+                var stopped = new HashSet<string>();
+                Exception error = null;
+                var hasUnknown = false;
+                foreach (var batch in batches)
+                {
+                    if (batch.Result == null || !batch.Result.HasMore) finished.Add(batch.Source);
+                    error ??= batch.Error ?? batch.Result?.Error;
+                    if (batch.Result == null) continue;
+                    pages[batch.Source] = batch.Page + 1;
+                    foreach (var room in batch.Result.Rooms)
+                    {
+                        if (LiveOnly && room.IsLive != true)
+                        {
+                            if (room.IsLive == false) stopped.Add(room.RoomID);
+                            else hasUnknown = true;
+                            continue;
+                        }
+                        room.Source = platform;
+                        available.Add(DisplayRoom(room));
+                    }
+                }
+
+                var failed = error != null || (available.Count == 0 && hasUnknown);
+                if (failed)
+                {
+                    failedPlatforms.Add(platform.Name);
+                    failureMessage ??= error != null ? RequestErrorMessage.Report(error, platform.Name)
+                        : "部分开播状态查询失败，请稍后重试";
+                }
+
+                if (replace)
+                {
+                    previous.RemoveAll(room => room.Source.Name == platform.Name && (!failed || stopped.Contains(room.RoomID)));
+                    foreach (var room in available.OrderByDescending(room => room.Online))
+                        if (fresh.Count < MaxCachedRooms && keys.Add(RoomKey(room))) fresh.Add(room);
+                    ListProjection.Sync(Items, fresh.Concat(previous.Where(room => !keys.Contains(RoomKey(room)))).Take(MaxCachedRooms));
+                }
+                else
+                {
+                    foreach (var room in available.OrderByDescending(room => room.Online))
+                        if (Items.Count < MaxCachedRooms && keys.Add(RoomKey(room))) Items.Add(room);
+                }
+                IsEmpty = Items.Count == 0;
             }
-            CanLoadMore = Items.Count < MaxCachedRooms && sources.Any(s => !finished.Contains(s));
+
+            CanRetry = failedPlatforms.Count > 0;
+            EmptyMessage = failureMessage ?? NoRoomsMessage;
+            StatusMessage = failedPlatforms.Count > 0 && Items.Count > 0
+                ? (replace && previous.Count > 0 ? "部分平台刷新失败，保留上次内容。" : "部分平台暂未加载。")
+                    + string.Join("、", failedPlatforms) + "：" + failureMessage
+                : "";
+            CanLoadMore = Items.Count < MaxCachedRooms && sources.Any(source => !finished.Contains(source));
             if (Items.Count >= MaxCachedRooms)
                 Utils.ShowMessageToast("已加载 300 个直播间，可刷新列表或缩小分类、搜索范围");
-            StatusMessage = failed && Items.Count > 0 ? EmptyMessage : "";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex)
@@ -141,6 +154,25 @@ public abstract class LiveRoomListVM : BaseViewModel
             if (current == generation) { IsEmpty = Items.Count == 0; Loading = false; HasLoaded = true; }
         }
     }
+    private static (string Platform, string Id) RoomKey(LiveRoomItem room) => (room.Source.Name, room.RoomID);
+
+    private async Task<(LiveGameSource Source, int Page, LiveCategoryResult Result, Exception Error)> FetchBatchAsync(
+        LiveGameSource source, int page, CancellationToken cancellation)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        try
+        {
+            var result = await FetchAsync(source, page, timeout.Token).WaitAsync(timeout.Token);
+            return (source, page, result, result == null ? new InvalidOperationException("直播列表为空响应") : null);
+        }
+        catch (Exception error)
+        {
+            if (!cancellation.IsCancellationRequested) LogHelper.Log(source.Site.Name + "直播列表读取失败", LogType.ERROR, error);
+            return (source, page, null, error);
+        }
+    }
+
     public async Task HideStoppedAsync()
     {
         if (!LiveOnly || checkingStatus || Loading) return;

@@ -169,6 +169,7 @@ internal static class RandomBrowseChecks
                 }
                 finally { window.Root.Content = null; session.End(); await Task.Delay(150); }
             });
+            await Test("Same-game panel respects scope and preserves one playing media player on failure and switch", () => SameGamePlaybackAsync(window));
             await Test("Previous and next recover after real player room switches", async () =>
             {
                 var path = await PlayerPerformanceChecks.MediaAsync(Path.Combine(AppPaths.EnsureDirectory(), "random-prefetch-720p.mp4"));
@@ -350,6 +351,75 @@ internal static class RandomBrowseChecks
         }
         catch (Exception error) { return "http_probe=" + error.GetType().Name; }
     }
+    private static async Task SameGamePlaybackAsync(MainWindow window)
+    {
+        var path = await PlayerPerformanceChecks.MediaAsync(Path.Combine(AppPaths.EnsureDirectory(), "random-prefetch-720p.mp4"));
+        using var server = new PlayerPerformanceChecks.LocalMediaServer(path);
+        var site = new FixtureSite { StreamUrl = server.Url, SiteName = "测试平台直播" };
+        var other = new FixtureSite { StreamUrl = server.Url, SiteName = "其他平台直播" };
+        MainVM.Sites = new[] { site, other }.Select(source => new Site
+        {
+            LiveSite = source, Name = ((ILiveSite)source).Name, Logo = "ms-appx:///Assets/Placeholder/Placeholder1x1.png"
+        }).ToList();
+        var current = new LiveRoomItem { Source = site, RoomID = "current", IsLive = true, Title = "正在观看" };
+        var next = new LiveRoomItem { Source = site, RoomID = "alternate", IsLive = true, Title = "同游戏房间" };
+        var excluded = new LiveRoomItem { Source = other, RoomID = "alternate", IsLive = true };
+        var scope = new Models.GamePlaybackScope("测试游戏", "测试平台",
+            new[] { new LiveGameSource { Site = site, Category = new() { ID = "test-game" } } }, new[] { current, next, excluded });
+        var args = new Models.PageArgs { Site = site, Data = current, GameScope = scope };
+
+        static async Task Until(Func<bool> ready, string error)
+        {
+            for (var i = 0; i < 160 && !ready(); i++) await Task.Delay(35);
+            Check(ready(), error);
+        }
+
+        try
+        {
+            window.ApplyWindowSize("1280×720");
+            window.Activate();
+            window.Root.Navigate(typeof(Views.LiveRoomPage), args);
+            var page = (Views.LiveRoomPage)window.Root.Content;
+            var button = (Button)page.FindName("SameGameButton");
+            var list = (ListView)page.FindName("SameGameRooms");
+            var view = (MediaPlayerElement)page.FindName("player");
+            await Until(() => view.MediaPlayer?.PlaybackSession.PlaybackState == MediaPlaybackState.Playing &&
+                button.Visibility == Microsoft.UI.Xaml.Visibility.Visible, "Wide playback did not show the same-game entry.");
+            var player = view.MediaPlayer;
+            var firstSource = player.Source;
+            button.Flyout.ShowAt(button);
+            await Until(() => list.Items.Count == 1, "The panel included the current room or a different platform.");
+            Check(player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing && ReferenceEquals(player.Source, firstSource),
+                "Opening the picker interrupted playback.");
+            await page.SelectSameGameRoomAsync(excluded);
+            Check(other.DetailCalls == 0, "A room outside the platform scope started a request.");
+
+            site.PendingUrls = Task.FromResult(new List<string> { new Uri(new Uri(server.Url), "/unavailable").AbsoluteUri });
+            await page.SelectSameGameRoomAsync(next);
+            Check(ReferenceEquals(player.Source, firstSource) && ReferenceEquals(args.Data, current),
+                "An unplayable candidate replaced the active source.");
+
+            var held = new TaskCompletionSource<List<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            site.PendingUrls = held.Task;
+            var switching = page.SelectSameGameRoomAsync(next);
+            Check(!switching.IsCompleted && ReferenceEquals(player.Source, firstSource), "The player stopped while waiting for the candidate.");
+            held.SetResult(new() { server.Url });
+            await switching;
+            await Until(() => ReferenceEquals(args.Data, next) && player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing,
+                "The selected same-game room did not start.");
+            Check(ReferenceEquals(window.Root.Content, page) && ReferenceEquals(view.MediaPlayer, player) &&
+                !ReferenceEquals(player.Source, firstSource), "Switching navigated away or created another player.");
+
+            window.ApplyWindowSize("960×540");
+            var compact = (MenuFlyoutItem)page.FindName("MiniSameGame");
+            var overflow = (MenuFlyoutItem)page.FindName("OverflowSameGame");
+            await Until(() => button.Visibility == Microsoft.UI.Xaml.Visibility.Collapsed &&
+                (compact.Visibility == Microsoft.UI.Xaml.Visibility.Visible || overflow.Visibility == Microsoft.UI.Xaml.Visibility.Visible),
+                "The narrow toolbar lost the same-game entry.");
+        }
+        finally { window.Root.Content = null; await Task.Delay(150); }
+    }
+
     private static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
     internal sealed class FixtureSite : BiliBili, ILiveSite
     {
