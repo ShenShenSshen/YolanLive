@@ -17,8 +17,8 @@
                     <StackPanel>
                     <Grid Padding="16" Background="{ThemeResource SystemControlTransparentBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" CornerRadius="0">
                         <StackPanel VerticalAlignment="Center" Spacing="4">
-                            <TextBlock Style="{StaticResource BodyTextStyle}">窗口大小</TextBlock>
-                            <TextBlock Style="{StaticResource SecondaryTextStyle}" FontSize="{StaticResource SecondaryTextSize}" TextWrapping="Wrap" Foreground="{ThemeResource ReadableSecondaryTextBrush}">按 16:9 视频区域调整播放窗口；工具栏高度另计</TextBlock>
+                            <TextBlock Style="{StaticResource BodyTextStyle}">播放尺寸</TextBlock>
+                            <TextBlock Style="{StaticResource SecondaryTextStyle}" FontSize="{StaticResource SecondaryTextSize}" TextWrapping="Wrap" Foreground="{ThemeResource ReadableSecondaryTextBrush}">设置 16:9 视频区域的目标尺寸，屏幕空间不足时等比缩小。</TextBlock>
                         </StackPanel>
                         <ComboBox x:Name="cbWindowSize" HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="10" FontFamily="{StaticResource ContentControlThemeFontFamily}" FontSize="{StaticResource BodyTextSize}"/>
                     </Grid>

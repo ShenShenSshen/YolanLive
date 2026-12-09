@@ -7,18 +7,18 @@ A focused Windows game livestream viewer for Bilibili, Douyin, Huya and Douyu, b
 
 简洁的 Windows 游戏直播客户端。支持哔哩哔哩、抖音、虎牙和斗鱼，仅展示游戏分类，不显示弹幕。使用 WinUI 3，栏位采用磨砂材质，内容保持清晰。已经做过内存和磁盘频率的优化
 
-**已发布版本：v1.1.9 · Windows x64 · MIT**
+**已发布版本：v1.2.0 · Windows x64 · MIT**
 
-v1.1.9 增加播放器「同游戏直播」，合并同名游戏，统一分类搜索，并让直播列表按平台逐批显示。详见 [更新说明](RELEASE_NOTES.md)。
+v1.2.0 修复全屏底栏自动隐藏和播放尺寸适配。详见 [更新说明](RELEASE_NOTES.md)。
 
 ## 下载
 
-- [安装版 YolanLive-1.1.9-x64-Setup.exe](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.1.9/YolanLive-1.1.9-x64-Setup.exe)
-- [便携版 YolanLive-x64.zip](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.1.9/YolanLive-x64.zip)
-- [SHA-256 校验文件](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.1.9/SHA256SUMS.txt)
+- [安装版 YolanLive-1.2.0-x64-Setup.exe](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.2.0/YolanLive-1.2.0-x64-Setup.exe)
+- [便携版 YolanLive-x64.zip](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.2.0/YolanLive-x64.zip)
+- [SHA-256 校验文件](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.2.0/SHA256SUMS.txt)
 - [所有发布版本](https://github.com/ShenShenSshen/YolanLive/releases)
 
-GitHub 安装包无法下载时，可尝试公共加速：[线路一](https://gh-proxy.org/https://github.com/ShenShenSshen/YolanLive/releases/download/v1.1.9/YolanLive-1.1.9-x64-Setup.exe) / [线路二](https://ghfast.top/https://github.com/ShenShenSshen/YolanLive/releases/download/v1.1.9/YolanLive-1.1.9-x64-Setup.exe)。两者是第三方服务，请与正式发布的 SHA-256 核对。旧客户端先安装 v1.1.3 及以上版本，后续更新才会自动使用加速；公共源及 GitHub API 的可用性仍取决于网络。
+GitHub 安装包无法下载时，可尝试公共加速：[线路一](https://gh-proxy.org/https://github.com/ShenShenSshen/YolanLive/releases/download/v1.2.0/YolanLive-1.2.0-x64-Setup.exe) / [线路二](https://ghfast.top/https://github.com/ShenShenSshen/YolanLive/releases/download/v1.2.0/YolanLive-1.2.0-x64-Setup.exe)。两者是第三方服务，请与正式发布的 SHA-256 核对。旧客户端先安装 v1.1.3 及以上版本，后续更新才会自动使用加速；公共源及 GitHub API 的可用性仍取决于网络。
 
 安装版默认安装到当前用户目录，创建开始菜单入口，默认创建桌面快捷方式，可取消。便携版解压后运行 `YolanLive.exe`，请保留整个目录。
 

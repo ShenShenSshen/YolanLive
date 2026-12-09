@@ -69,7 +69,11 @@ namespace YolanLive.WinUI.Views
         private bool showingRequestStage;
         private DateTime healthySince;
         private bool floatingToolbar;
-        private int toolbarPopupCount;
+        private bool screenFullscreen;
+        private Point? lastFullscreenPointer;
+        private bool IsToolbarPopupOpen => PlayBtnVolume.Flyout.IsOpen || PlayBtnBrightness.Flyout.IsOpen ||
+            PlayerMoreMenu.IsOpen || MiniMoreMenu.IsOpen || DisplayModeMenu.IsOpen || WindowSizeMenu.IsOpen ||
+            SameGameFlyout.IsOpen || PlayQuality.IsDropDownOpen || PlayLine.IsDropDownOpen;
         private bool toolbarHiding;
         private int toolbarFadeGeneration;
         private Microsoft.UI.Xaml.Media.Animation.Storyboard toolbarFade;
@@ -156,7 +160,6 @@ namespace YolanLive.WinUI.Views
             toolbarFadeGeneration++;
             toolbarFade?.Stop();
             toolbarFade = null;
-            toolbarPopupCount = 0;
             EndRandomBrowse();
             EndSameGameBrowse();
             recovery.Cancel();
@@ -246,7 +249,7 @@ namespace YolanLive.WinUI.Views
         private void MiniHoverTimer_Tick(object sender, object e)
         {
             if (!UsesExternalToolbar || !IsLoaded || closingWindow || draggingVideo || playbackWindow == null) return;
-            if (toolbarPopupCount > 0 || playbackWindow.IsPointerInside())
+            if (IsToolbarPopupOpen || playbackWindow.IsPointerInside())
             {
                 miniPointerLeftAt = null;
                 ShowControl(true);
@@ -685,12 +688,7 @@ namespace YolanLive.WinUI.Views
             {
                 if (showControlsFlag >= 5)
                 {
-                    var elent = FocusManager.GetFocusedElement(XamlRoot);
-                    if (!IsControlInteractionActive(elent as DependencyObject))
-                    {
-                        ShowControl(false);
-                        showControlsFlag = -1;
-                    }
+                    if (!IsToolbarPopupOpen) ShowControl(false);
                 }
                 else
                 {
@@ -890,7 +888,7 @@ namespace YolanLive.WinUI.Views
         private void ShowControl(bool show)
         {
             if (draggingVideo) return;
-            show = !floatingToolbar || show || toolbarPopupCount > 0;
+            show = !floatingToolbar || show || IsToolbarPopupOpen;
             showControlsFlag = UsesExternalToolbar ? -1 : show ? 0 : -1;
             UpdatePlayerTimers();
             SetPointerVisible(UsesExternalToolbar || show || !pointer_in_player);
@@ -935,12 +933,10 @@ namespace YolanLive.WinUI.Views
         private void ToolbarPopupOpened()
         {
             if (!IsLoaded || closingWindow) return;
-            toolbarPopupCount++;
             ShowControl(true);
         }
         private void ToolbarPopupClosed()
         {
-            toolbarPopupCount = Math.Max(0, toolbarPopupCount - 1);
             miniPointerLeftAt = null;
             if (IsLoaded && !closingWindow) ShowControl(true);
         }
@@ -994,7 +990,7 @@ namespace YolanLive.WinUI.Views
             var window = playbackWindow ?? App.GetWindowFor(this);
             foreach (var size in MainWindow.WindowSizeOptions)
             {
-                var item = new ToggleMenuFlyoutItem { Text = size, IsChecked = size == window?.SelectedWindowSize };
+                var item = new ToggleMenuFlyoutItem { Text = window?.GetPlaybackSizeLabel(size) ?? size, IsChecked = size == window?.SelectedWindowSize };
                 item.Click += (_, _) => App.SetWindowSize(size);
                 items.Add(item);
             }
@@ -1116,13 +1112,23 @@ namespace YolanLive.WinUI.Views
                 if (point.X >= 0 && point.Y >= 0 && point.X < surface.ActualWidth && point.Y < surface.ActualHeight) return;
             }
             pointer_in_player = false;
+            lastFullscreenPointer = null;
             SetPointerVisible(true);
             if (UsesExternalToolbar) return; // Include the expanded rail and allow time to reach it.
-            if (!IsControlInteractionActive(FocusManager.GetFocusedElement(XamlRoot) as DependencyObject)) ShowControl(false);
+            ShowControl(false);
         }
 
-        private void Grid_PointerMoved(object sender, PointerRoutedEventArgs e)
+        private void Grid_PointerMoved(object sender, PointerRoutedEventArgs e) =>
+            RevealToolbarForPointer(e?.GetCurrentPoint(this).Position);
+
+        private void RevealToolbarForPointer(Point? position)
         {
+            if (screenFullscreen && position.HasValue)
+            {
+                // Entering or disappearing UI can raise motion events at the same coordinates.
+                if (lastFullscreenPointer.Equals(position)) return;
+                lastFullscreenPointer = position;
+            }
             ShowControl(true);
             SetPointerVisible(true);
         }
@@ -1135,8 +1141,6 @@ namespace YolanLive.WinUI.Views
             }
             return false;
         }
-        private static bool IsControlInteractionActive(DependencyObject source) => source is TextBox || source is AutoSuggestBox || source is MenuFlyoutItem ||
-            (source is ComboBox combo && combo.IsDropDownOpen) || (source is Slider slider && slider.PointerCaptures.Count > 0);
         internal void TogglePause()
         {
             if (mediaPlayer.Source == null) return;
@@ -1196,6 +1200,8 @@ namespace YolanLive.WinUI.Views
             var window = playbackWindow ?? App.GetWindowFor(this);
             if (window == null) return;
             var full = window.AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
+            if (screenFullscreen != full) lastFullscreenPointer = null;
+            screenFullscreen = full;
             var wasMini = isMini;
             isMini = window.IsMiniMode;
             if (wasMini != isMini)
@@ -1231,7 +1237,7 @@ namespace YolanLive.WinUI.Views
             {
                 ApplyMiniToolbarLayout();
             }
-            ShowControl(!UsesExternalToolbar || toolbarPopupCount > 0 || window.IsPointerInside());
+            ShowControl(!UsesExternalToolbar || IsToolbarPopupOpen || window.IsPointerInside());
             UpdatePlayerTimers(updateHover: true);
             window.RefreshVideoDragRegions(force: true);
         }

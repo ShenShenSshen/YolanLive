@@ -18,6 +18,63 @@ namespace YolanLive.WinUI;
 internal static class WatchingChecks
 {
     private static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
+    internal static async Task FullscreenToolbarAsync(MainWindow window)
+    {
+        var report = Path.Combine(AppPaths.EnsureDirectory(), "fullscreen-toolbar.log");
+        void Note(string message) => File.AppendAllText(report, message + Environment.NewLine);
+        var page = new Views.LiveRoomPage();
+        window.Root.Content = page;
+        window.Activate();
+        await Task.Delay(260);
+        var toolbar = (Grid)page.FindName("control");
+        var display = ((Button)page.FindName("DirectFullscreenButton")).Flyout;
+        const BindingFlags methods = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = page.GetType();
+        void Invoke(string name, params object[] args) => type.GetMethod(name, methods).Invoke(page, args);
+        async Task IdleAsync()
+        {
+            type.GetField("showControlsFlag", methods).SetValue(page, 5);
+            Invoke("ControlTimer_Tick", null, null);
+            await Task.Delay(350);
+        }
+        await IdleAsync();
+        Check(toolbar.Visibility == Visibility.Visible, "Ordinary playback toolbar should stay docked.");
+        window.SetWindowMode(AppWindowPresenterKind.FullScreen);
+        await Task.Delay(300);
+        var more = (Button)page.FindName("PlayerMoreButton");
+        more.Flyout.ShowAt(more);
+        await Task.Delay(150);
+        await IdleAsync();
+        Check(more.Flyout.IsOpen && toolbar.Visibility == Visibility.Visible, "An open menu lost its toolbar.");
+        more.Flyout.Hide();
+        await Task.Delay(250);
+        // Native opening notifications can outlive a menu interrupted by a presenter change.
+        Invoke("ToolbarPopupOpened");
+        Check(!more.Flyout.IsOpen && !display.IsOpen, "Fixture left a native menu open.");
+        await IdleAsync();
+        Check(toolbar.Visibility == Visibility.Collapsed, "Closed fullscreen popup left the toolbar visible after inactivity.");
+        Note("PASS fullscreen toolbar hides with no live popup, including after a stale opening notification");
+
+        var point = new Windows.Foundation.Point(100, 100);
+        Invoke("RevealToolbarForPointer", point);
+        await Task.Delay(250);
+        Check(toolbar.Visibility == Visibility.Visible, "Pointer movement did not restore the fullscreen toolbar.");
+        await IdleAsync();
+        Check(toolbar.Visibility == Visibility.Collapsed, "Toolbar stayed visible after pointer became idle again.");
+        Invoke("RevealToolbarForPointer", point);
+        await Task.Delay(200);
+        Check(toolbar.Visibility == Visibility.Collapsed, "Repeating the same pointer coordinates reopened the toolbar.");
+        Invoke("RevealToolbarForPointer", new Windows.Foundation.Point(105, 100));
+        await Task.Delay(250);
+        Check(toolbar.Visibility == Visibility.Visible, "A new pointer position did not restore the toolbar.");
+        Note("PASS pointer movement restores the toolbar, and repeated coordinates do not reopen it");
+
+        window.SetWindowMode(AppWindowPresenterKind.Default);
+        await Task.Delay(250);
+        Check(toolbar.Visibility == Visibility.Visible, "Exiting fullscreen did not restore the docked toolbar.");
+        Note("PASS ordinary playback keeps its docked toolbar before and after fullscreen");
+    }
+
     internal static async Task RunControlsAsync()
     {
         await DatabaseHelper.InitializeDatabase();
@@ -249,6 +306,25 @@ internal static class WatchingChecks
         if (DwmGetWindowAttribute(window.Handle, 34, out borderColor, sizeof(uint)) == 0)
             Check(borderColor == 0xFFFFFFFFu, "Normal window did not restore system border behavior.");
         Check(window.AppWindow.Position.X == originalPosition.X && window.AppWindow.Position.Y == originalPosition.Y && window.AppWindow.Size.Width == originalSize.Width && window.AppWindow.Size.Height == originalSize.Height, "Normal window bounds did not restore: expected=" + originalPosition.X + "," + originalPosition.Y + " " + originalSize.Width + "x" + originalSize.Height + ", actual=" + window.AppWindow.Position.X + "," + window.AppWindow.Position.Y + " " + window.AppWindow.Size.Width + "x" + window.AppWindow.Size.Height);
+        type.GetMethod("SetFullWindow", methods).Invoke(page, new object[] { true });
+        await Task.Delay(200);
+        App.SetWindowSize("1920×1080");
+        await Task.Delay(150);
+        var workArea = DisplayArea.GetFromWindowId(window.AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var fittedPosition = window.AppWindow.Position;
+        var fittedSize = window.AppWindow.Size;
+        var videoHeight = (int)Math.Round(viewport.ActualHeight * page.XamlRoot.RasterizationScale);
+        Check(fittedPosition.X >= workArea.X && fittedPosition.Y >= workArea.Y &&
+            fittedPosition.X + fittedSize.Width <= workArea.X + workArea.Width &&
+            fittedPosition.Y + videoHeight <= workArea.Y + workArea.Height,
+            $"Borderless preset extends outside work area: video height {videoHeight}, work area {workArea.Height}.");
+        type.GetMethod("WindowSizeMenu_Opening", methods).Invoke(page, new object[] { null, null });
+        var largestPreset = ((MenuFlyout)page.FindName("WindowSizeMenu")).Items.OfType<ToggleMenuFlyoutItem>().Last();
+        Check(largestPreset.IsChecked && (workArea.Height >= 1080 && workArea.Width >= 1920 || largestPreset.Text.Contains("本屏约")),
+            "A fitted playback size did not retain the selected preset and show the screen limit.");
+        type.GetMethod("SetFullWindow", methods).Invoke(page, new object[] { false });
+        App.SetWindowSize(savedPreset);
+        await Task.Delay(200);
         var slider = (Slider)page.FindName("SliderVolume");
         var initialVolume = slider.Value;
         slider.Value = .55;

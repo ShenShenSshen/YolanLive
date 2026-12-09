@@ -1,4 +1,4 @@
-# YolanLive（游岚）v1.1.9
+# YolanLive（游岚）v1.2.0
 
 Windows x64 游戏直播客户端，基于 WinUI 3。项目主页：https://github.com/ShenShenSshen/YolanLive
 原项目：https://github.com/xiaoyaocz/AllLive ，保留 MIT 许可证。
@@ -55,7 +55,7 @@ Windows x64 游戏直播客户端，基于 WinUI 3。项目主页：https://gith
 
 ## 本次验证
 
-v1.1.9 增加「同游戏直播」，统一分类搜索，合并同名游戏，并逐批展示返回的直播列表。详细改动见 GitHub 发布说明。
+v1.2.0 修复全屏底栏自动隐藏和播放尺寸适配。详细改动见 GitHub 发布说明。
 
 顶栏离页后关闭布局监听，不增加轮询计时器；保留既有平台接口、播放参数、全屏及小窗规则。150%/200% 实机缩放、高对比度实际切换、四平台全部真实线路未完整验收；没有重复长期性能对照。程序及安装器仍未签名。
 

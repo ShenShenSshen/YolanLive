@@ -129,13 +129,30 @@ public sealed partial class MainWindow : Window
         return new RectInt32(Math.Clamp(position.X, workArea.X, workArea.X + workArea.Width - width),
             Math.Clamp(position.Y, workArea.Y, workArea.Y + workArea.Height - height), width, height);
     }
+    internal string GetPlaybackSizeLabel(string preset)
+    {
+        if (IsMiniMode) return preset;
+
+        var requested = GetPresetSize(preset);
+        var chrome = expandedWindowSize.HasValue ? GetNativeChromeSize() : GetWindowChromeSize();
+        var workArea = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var fitted = FitBounds(requested, AppWindow.Position, workArea, chrome);
+        var width = fitted.Width - chrome.Width;
+        var height = fitted.Height - chrome.Height;
+        return width < requested.Width || height < requested.Height ? $"{preset}（本屏约 {width}×{height}）" : preset;
+    }
+    private SizeInt32 GetNativeChromeSize() => new(
+        Math.Max(0, AppWindow.Size.Width - AppWindow.ClientSize.Width),
+        Math.Max(0, AppWindow.Size.Height - AppWindow.ClientSize.Height));
+
     internal SizeInt32 GetWindowChromeSize()
     {
         var scale = Root.XamlRoot?.RasterizationScale ?? 1;
         var horizontal = expandedContentChrome?.Width ?? (playbackViewport?.IsLoaded == true ? Math.Max(0, Root.ActualWidth - playbackViewport.ActualWidth) : 0);
         var vertical = expandedContentChrome?.Height ?? (playbackViewport?.IsLoaded == true ? Math.Max(0, Root.ActualHeight - playbackViewport.ActualHeight) : 32);
-        return new SizeInt32(Math.Max(0, AppWindow.Size.Width - AppWindow.ClientSize.Width) + (int)Math.Round(horizontal * scale),
-            Math.Max(0, AppWindow.Size.Height - AppWindow.ClientSize.Height) + (int)Math.Round(vertical * scale));
+        var nativeChrome = GetNativeChromeSize();
+        return new SizeInt32(nativeChrome.Width + (int)Math.Round(horizontal * scale),
+            nativeChrome.Height + (int)Math.Round(vertical * scale));
     }
     internal void SetPlaybackViewport(FrameworkElement viewport)
     {
@@ -212,9 +229,7 @@ public sealed partial class MainWindow : Window
             AppWindow.MoveAndResize(FitBounds(GetPresetSize(SelectedWindowSize), AppWindow.Position, work, GetWindowChromeSize()));
             return;
         }
-        if (expandedWindowSize.HasValue && !IsMiniMode && AppWindow.Presenter.Kind == AppWindowPresenterKind.Overlapped)
-            expandedWindowSize = GetPresetSize(SelectedWindowSize);
-        if (AppWindow.Presenter.Kind == AppWindowPresenterKind.Overlapped) ApplyWindowBounds();
+        ApplyWindowBounds(fitPreset: true);
     }
     public void SetWindowMode(AppWindowPresenterKind kind)
     {
@@ -295,7 +310,7 @@ public sealed partial class MainWindow : Window
         public int Height { get; set; }
         public bool Maximized { get; set; }
     }
-    private void ApplyWindowBounds()
+    private void ApplyWindowBounds(bool fitPreset = false)
     {
         if (closed || updatingBounds || IsWindowDragging || AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen) return;
         if (AppWindow.Presenter is OverlappedPresenter minimized && minimized.State == OverlappedPresenterState.Minimized) return;
@@ -345,7 +360,13 @@ public sealed partial class MainWindow : Window
                     if (expandedVideoAnchor is PointInt32 anchor)
                         videoPosition = new PointInt32(anchor.X - inset.X, anchor.Y - inset.Y);
                     expandedVideoAnchor = null;
-                    nativeChrome = new SizeInt32(Math.Max(0, AppWindow.Size.Width - AppWindow.ClientSize.Width), Math.Max(0, AppWindow.Size.Height - AppWindow.ClientSize.Height));
+                    nativeChrome = GetNativeChromeSize();
+                    if (fitPreset)
+                    {
+                        var fitted = FitBounds(GetPresetSize(SelectedWindowSize), videoPosition, workArea, nativeChrome);
+                        expandedWindowSize = new SizeInt32(fitted.Width - nativeChrome.Width, fitted.Height - nativeChrome.Height);
+                        videoPosition = new PointInt32(fitted.X, fitted.Y);
+                    }
                 }
                 var size = mini ? new SizeInt32(480, 270) : expandedWindowSize.Value;
                 var video = KeepReachable(new RectInt32(videoPosition.X, videoPosition.Y, size.Width + nativeChrome.Width, size.Height + nativeChrome.Height), workAreas, scale);
@@ -363,7 +384,7 @@ public sealed partial class MainWindow : Window
                 var fitted = FitBounds(GetPresetSize(SelectedWindowSize), AppWindow.Position, workArea, GetWindowChromeSize());
                 // A normal window needs an accessible title area, not just a piece of video.
                 var title = KeepReachable(new RectInt32(AppWindow.Position.X, AppWindow.Position.Y, fitted.Width, Math.Max(1, (int)Math.Ceiling(32 * scale))), workAreas, scale, 200);
-                bounds = new RectInt32(title.X, title.Y, fitted.Width, fitted.Height);
+                bounds = fitPreset ? fitted : new RectInt32(title.X, title.Y, fitted.Width, fitted.Height);
             }
             if (AppWindow.Size.Width != bounds.Width || AppWindow.Size.Height != bounds.Height ||
                 AppWindow.Position.X != bounds.X || AppWindow.Position.Y != bounds.Y)

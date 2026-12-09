@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.1.9"
+  #define AppVersion "1.2.0"
 #endif
 #ifdef TestUserDataDir
   #define BrandName "游岚-test"

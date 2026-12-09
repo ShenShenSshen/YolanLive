@@ -39,6 +39,7 @@ public partial class App : Application
                 if (Environment.GetCommandLineArgs().Contains("--readme-screenshots")) await ReadmeScreenshots.RunAsync(window);
                 else if (Environment.GetCommandLineArgs().Contains("--font-preview-capture")) await TypographyPreview.CaptureAsync(window);
                 else if (Environment.GetCommandLineArgs().Contains("--player-controls-check")) await WatchingChecks.RunControlsAsync();
+                else if (Environment.GetCommandLineArgs().Contains("--fullscreen-toolbar-check")) await WatchingChecks.FullscreenToolbarAsync(window);
                 else if (Environment.GetCommandLineArgs().Contains("--random-browse-live")) await RandomBrowseChecks.LiveAsync(window);
                 else if (Environment.GetCommandLineArgs().Contains("--random-browse-checks")) await RandomBrowseChecks.RunAsync(window);
                 else if (Environment.GetCommandLineArgs().Contains("--visual-checks")) await VisualDesignChecks.RunAsync(window);
