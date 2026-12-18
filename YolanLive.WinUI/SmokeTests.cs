@@ -620,7 +620,7 @@ internal static class SmokeTests
                 window.Root.Content = settings;
             }, () =>
             {
-                if (((StackPanel)settings.FindName("SettingsCards")).Children.OfType<Border>().Count() != 4 || settings.SettingRows.Count() != 12)
+                if (((StackPanel)settings.FindName("SettingsCards")).Children.OfType<Border>().Count() != 5 || settings.SettingRows.Count() != 14)
                     throw new Exception("Settings groups or rows are missing.");
                 var content = (StackPanel)settings.FindName("SettingsCards");
                 var expectedWidth = Math.Min(1040, logicalWidth - 2 * (logicalWidth < 640 ? 16 : 24));

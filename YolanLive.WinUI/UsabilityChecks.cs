@@ -156,6 +156,7 @@ internal static class UsabilityChecks
             await Case("Update recovery states and links", async () =>
             {
                 await UpdateChecks.RecoveryAsync();
+                await UpdateChecks.BackgroundAsync(window);
                 var page = new Views.LiveRoomPage();
                 Check(((TextBlock)((Button)page.FindName("WindowSizeButton")).Content).Text.Contains("播放尺寸") && ((ToggleMenuFlyoutItem)page.FindName("PlayBtnFullWindow")).Text == "无边框播放", "Player labels still mix video quality with window modes.");
             });

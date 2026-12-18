@@ -129,29 +129,26 @@
                             </Grid>
                     </StackPanel>
                     </Border>
-                    <TextBlock Margin="0,24,0,12" Style="{StaticResource SectionTitleStyle}">关于</TextBlock>
+                    <TextBlock Margin="0,24,0,12" Style="{StaticResource SectionTitleStyle}">关于与更新</TextBlock>
                     <Border x:Name="SettingsAboutGroup" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardOutlineBrush}" BorderThickness="1" CornerRadius="10">
                     <StackPanel>
                     <Grid Padding="16" Background="{ThemeResource SystemControlTransparentBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" CornerRadius="0">
-                        <StackPanel VerticalAlignment="Center" Spacing="4">
-                            <TextBlock Style="{StaticResource BrandTextStyle}" x:Name="AboutAppName" FontFamily="{StaticResource BrandFontFamily}" FontSize="18" FontWeight="Normal" Text="{StaticResource AppDisplayName}"/>
-
-                            <TextBlock Style="{StaticResource SecondaryTextStyle}" FontSize="{StaticResource SecondaryTextSize}" Foreground="{ThemeResource ReadableSecondaryTextBrush}" Text="YolanLive"/>
-                            <TextBlock Style="{StaticResource SecondaryTextStyle}" FontSize="{StaticResource SecondaryTextSize}" Foreground="{ThemeResource ReadableSecondaryTextBrush}">
-                                版本:<Run x:Name="version"/></TextBlock>
-                        </StackPanel>
-                        <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
-                            <Button x:Name="BtnLog" Margin="8,0" Click="BtnLog_Click" Style="{StaticResource PageActionButtonStyle}">
-                                运行日志
-                            </Button>
-                            <Button x:Name="BtnGithub" Click="BtnGithub_Click" Style="{StaticResource PageActionButtonStyle}">项目主页</Button>
-                        </StackPanel>
+                        <Grid ColumnSpacing="12" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <Image Width="40" Height="40" Source="/Assets/YolanLive.png"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Style="{StaticResource BrandTextStyle}" x:Name="AboutAppName" FontFamily="{StaticResource BrandFontFamily}" FontSize="18" FontWeight="Normal" Text="{StaticResource AppDisplayName}"/>
+                                <TextBlock Style="{StaticResource SecondaryTextStyle}" Foreground="{ThemeResource ReadableSecondaryTextBrush}">版本 <Run x:Name="version"/></TextBlock>
+                            </StackPanel>
+                        </Grid>
+                        <Button x:Name="BtnGithub" VerticalAlignment="Center" Click="BtnGithub_Click" Style="{StaticResource PageActionButtonStyle}">项目主页</Button>
                     </Grid>
 
                     <Grid x:Name="SettingsUpdate" Padding="16" Background="{ThemeResource SystemControlTransparentBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                         <StackPanel VerticalAlignment="Center" Spacing="4">
                             <TextBlock Style="{StaticResource BodyTextStyle}" Text="软件更新"/>
-                            <TextBlock Style="{StaticResource SecondaryTextStyle}" FontSize="{StaticResource SecondaryTextSize}" Foreground="{ThemeResource ReadableSecondaryTextBrush}" Text="{x:Bind updateVM.Status, Mode=OneWay}"/>
+                            <TextBlock Style="{StaticResource SecondaryTextStyle}" FontSize="{StaticResource SecondaryTextSize}" Foreground="{ThemeResource ReadableSecondaryTextBrush}" Text="{x:Bind updateVM.Status, Mode=OneWay}" TextWrapping="Wrap"/>
+                            <HyperlinkButton Content="更新记录" Click="BtnReleaseNotes_Click" Padding="0,2" HorizontalAlignment="Left"/>
                             <ProgressBar x:Name="UpdateProgress" Height="4" Maximum="100" Value="{x:Bind updateVM.Progress, Mode=OneWay}" Visibility="{x:Bind updateVM.HideProgress, Mode=OneWay, Converter={StaticResource displayConvert}}" AutomationProperties.Name="安装包下载进度"/>
                         </StackPanel>
                         <StackPanel Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Right"><StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
@@ -164,6 +161,36 @@
 
 
                     </StackPanel>
+                    </Border>
+                    <TextBlock Margin="0,24,0,12" Style="{StaticResource SectionTitleStyle}">反馈与建议</TextBlock>
+                    <Border Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardOutlineBrush}" BorderThickness="1" CornerRadius="10">
+                        <StackPanel>
+                            <Grid x:Name="SettingsProblem" Padding="16" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                                <Grid ColumnSpacing="12" VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <FontIcon FontFamily="{StaticResource SegoeFluent}" Glyph="&#xE8BD;" FontSize="20" Foreground="{ThemeResource ReadableSecondaryTextBrush}"/>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="报告问题" Style="{StaticResource BodyTextStyle}"/>
+                                        <TextBlock Text="描述问题和复现步骤，可在 GitHub 附上脱敏截图。" Style="{StaticResource SecondaryTextStyle}" Foreground="{ThemeResource ReadableSecondaryTextBrush}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Button x:Name="BtnLog" Content="运行日志" Click="BtnLog_Click" Style="{StaticResource PageActionButtonStyle}"/>
+                                    <Button x:Name="BtnFeedback" Content="填写报告" Click="BtnFeedback_Click" Style="{StaticResource PageActionButtonStyle}"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid x:Name="SettingsSuggestion" Padding="16" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                                <Grid ColumnSpacing="12" VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <FontIcon FontFamily="{StaticResource SegoeFluent}" Glyph="&#xEA80;" FontSize="20" Foreground="{ThemeResource ReadableSecondaryTextBrush}"/>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="提出建议" Style="{StaticResource BodyTextStyle}"/>
+                                        <TextBlock Text="分享想要的功能，或说说哪里可以更好用。" Style="{StaticResource SecondaryTextStyle}" Foreground="{ThemeResource ReadableSecondaryTextBrush}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Button x:Name="BtnSuggestion" Content="填写建议" Click="BtnFeedback_Click" VerticalAlignment="Center" Style="{StaticResource PageActionButtonStyle}"/>
+                            </Grid>
+                        </StackPanel>
                     </Border>
                                     </StackPanel>
             </Grid>

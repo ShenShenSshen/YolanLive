@@ -139,6 +139,13 @@ internal static class UpdateChecks
                     "New settings page lost the shared download state.");
                 var row = (Grid)page.FindName("SettingsUpdate");
                 Check(Grid.GetRow((FrameworkElement)row.Children[1]) == 1, "Update actions overlap the label in a narrow window.");
+                foreach (var name in new[] { "SettingsProblem", "SettingsSuggestion" })
+                {
+                    var feedbackRow = (Grid)page.FindName(name);
+                    var actions = (FrameworkElement)feedbackRow.Children[1];
+                    Check(Grid.GetRow(actions) == 1 && actions.ActualWidth > 0 && actions.ActualWidth <= feedbackRow.ActualWidth,
+                        $"Feedback actions do not fit below their labels: {name}.");
+                }
             }
             vm.Cancel(); await download; await Task.Delay(100);
             Check(vm.Status.Contains("取消") && !vm.Busy && !vm.HideDownload && vm.HideInstall &&

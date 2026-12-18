@@ -7,18 +7,18 @@ A focused Windows game livestream viewer for Bilibili, Douyin, Huya and Douyu, b
 
 简洁的 Windows 游戏直播客户端。支持哔哩哔哩、抖音、虎牙和斗鱼，仅展示游戏分类，不显示弹幕。使用 WinUI 3，栏位采用磨砂材质，内容保持清晰。已经做过内存和磁盘频率的优化
 
-**已发布版本：v1.2.0 · Windows x64 · MIT**
+**已发布版本：v1.2.1 · Windows x64 · MIT**
 
-v1.2.0 修复全屏底栏自动隐藏和播放尺寸适配。详见 [更新说明](RELEASE_NOTES.md)。
+v1.2.1 改版「关于与更新」和「反馈与建议」，支持在应用内预览和复制反馈草稿。详见 [更新说明](RELEASE_NOTES.md)。
 
 ## 下载
 
-- [安装版 YolanLive-1.2.0-x64-Setup.exe](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.2.0/YolanLive-1.2.0-x64-Setup.exe)
-- [便携版 YolanLive-x64.zip](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.2.0/YolanLive-x64.zip)
-- [SHA-256 校验文件](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.2.0/SHA256SUMS.txt)
+- [安装版 YolanLive-1.2.1-x64-Setup.exe](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.2.1/YolanLive-1.2.1-x64-Setup.exe)
+- [便携版 YolanLive-x64.zip](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.2.1/YolanLive-x64.zip)
+- [SHA-256 校验文件](https://github.com/ShenShenSshen/YolanLive/releases/download/v1.2.1/SHA256SUMS.txt)
 - [所有发布版本](https://github.com/ShenShenSshen/YolanLive/releases)
 
-GitHub 安装包无法下载时，可尝试公共加速：[线路一](https://gh-proxy.org/https://github.com/ShenShenSshen/YolanLive/releases/download/v1.2.0/YolanLive-1.2.0-x64-Setup.exe) / [线路二](https://ghfast.top/https://github.com/ShenShenSshen/YolanLive/releases/download/v1.2.0/YolanLive-1.2.0-x64-Setup.exe)。两者是第三方服务，请与正式发布的 SHA-256 核对。旧客户端先安装 v1.1.3 及以上版本，后续更新才会自动使用加速；公共源及 GitHub API 的可用性仍取决于网络。
+GitHub 安装包无法下载时，可尝试公共加速：[线路一](https://gh-proxy.org/https://github.com/ShenShenSshen/YolanLive/releases/download/v1.2.1/YolanLive-1.2.1-x64-Setup.exe) / [线路二](https://ghfast.top/https://github.com/ShenShenSshen/YolanLive/releases/download/v1.2.1/YolanLive-1.2.1-x64-Setup.exe)。两者是第三方服务，请与正式发布的 SHA-256 核对。旧客户端先安装 v1.1.3 及以上版本，后续更新才会自动使用加速；公共源及 GitHub API 的可用性仍取决于网络。
 
 安装版默认安装到当前用户目录，创建开始菜单入口，默认创建桌面快捷方式，可取消。便携版解压后运行 `YolanLive.exe`，请保留整个目录。
 
@@ -105,6 +105,10 @@ dotnet run --project tests/WinUIDataCheck/WinUIDataCheck.csproj -c Release
 脚本从 YolanLive 的最新正式发布读取版本，将同一安装包以旧客户端识别的 PlayWin 文件名发布到旧仓库；发布前后核对大小与 SHA-256，不覆盖历史正式包。旧版可一次覆盖升级至最新版，之后使用 YolanLive 更新源。
 
 历史验证见 [v1.1.7 发布检查](docs/validation/release-1.1.7.md)，更新下载的受控与实网结果见 [加速验证](docs/validation/update-acceleration.md)。测试使用 D 盘隔离访客目录，不读取日常账号。本轮不重复四平台全线路、150%/200% 实机缩放、系统高对比度切换及长期性能验收；既有窗口尺寸、虎牙线路等失败记录继续保留。程序和安装器仍未签名。
+
+## 问题反馈
+
+在游岚中打开「设置 → 反馈与建议」，选择「报告问题」或「提出建议」。可以先预览或复制带版本号的草稿，再到 GitHub 填写和提交。报告问题时可附上已脱敏的截图或报错。[GitHub Issues](https://github.com/ShenShenSshen/YolanLive/issues)
 
 ## 来源与许可证
 

@@ -190,6 +190,60 @@ namespace YolanLive.WinUI.Views
         {
             await Launcher.LaunchUriAsync(new Uri(UpdateClient.Repository));
         }
+        private async void BtnReleaseNotes_Click(object sender, RoutedEventArgs e)
+        {
+            if (!await Launcher.LaunchUriAsync(new Uri($"{UpdateClient.Repository}/releases/latest")))
+                Utils.ShowMessageToast("未能打开 GitHub 更新记录");
+        }
+        private async void BtnFeedback_Click(object sender, RoutedEventArgs e)
+        {
+            var isSuggestion = ReferenceEquals(sender, BtnSuggestion);
+            var appVersion = typeof(App).Assembly.GetName().Version.ToString(3);
+            var sections = isSuggestion
+                ? "## 使用场景\n\n## 希望的改进\n\n## 预期效果\n"
+                : "## 问题描述\n\n## 复现步骤\n1. \n\n## 预期结果\n\n## 截图或报错（可选，请先脱敏）\n";
+            var body = $"## 版本\n游岚 {appVersion}\n\n{sections}";
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = isSuggestion ? "建议草稿" : "问题报告草稿",
+                Content = new TextBox
+                {
+                    Header = "可在 GitHub 填写详情并提交",
+                    Text = body,
+                    IsReadOnly = true,
+                    AcceptsReturn = true,
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxHeight = 280
+                },
+                PrimaryButtonText = "前往 GitHub",
+                SecondaryButtonText = "复制草稿",
+                CloseButtonText = "关闭",
+                DefaultButton = ContentDialogButton.Primary
+            };
+            var action = await dialog.ShowAsync();
+            if (action == ContentDialogResult.None) return;
+            var address = new Uri($"{UpdateClient.Repository}/issues/new?body={Uri.EscapeDataString(body)}");
+            try
+            {
+                if (action == ContentDialogResult.Secondary)
+                {
+                    var clipboard = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                    clipboard.SetText(body);
+                    Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(clipboard);
+                    Utils.ShowMessageToast("已复制反馈草稿");
+                    return;
+                }
+                if (await Launcher.LaunchUriAsync(address)) return;
+            }
+            catch (Exception ex)
+            {
+                LogHelper.Log("打开问题反馈失败", LogType.ERROR, ex);
+            }
+            Utils.ShowMessageToast(action == ContentDialogResult.Secondary
+                ? "暂时无法写入剪贴板，请重试"
+                : "未能打开浏览器，可前往 GitHub 项目的 Issues 页面反馈");
+        }
         private async void BtnCheckUpdate_Click(object sender, RoutedEventArgs e) => await updateVM.CheckAsync();
         private async void BtnDownloadUpdate_Click(object sender, RoutedEventArgs e) => await updateVM.DownloadAsync();
         private void BtnCancelUpdate_Click(object sender, RoutedEventArgs e) => updateVM.Cancel();
