@@ -27,7 +27,10 @@ internal sealed class PlaybackRecovery
                 await Task.Delay(TimeSpan.FromSeconds(delay), cancellation.Token);
                 try
                 {
-                    var result = await attempt(cancellation.Token);
+                    LastError = null;
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(20));
+                    var result = await attempt(timeout.Token).WaitAsync(timeout.Token);
                     cancellation.Token.ThrowIfCancellationRequested();
                     if (result is RecoveryOutcome.Recovered or RecoveryOutcome.Stopped) return result;
                 }
@@ -36,7 +39,7 @@ internal sealed class PlaybackRecovery
                 {
                     cancellation.Token.ThrowIfCancellationRequested();
                     LastError = ex;
-                    if (RequestErrorMessage.Kind(ex) == YolanLive.Core.Helper.LiveFailureKind.Authentication) return RecoveryOutcome.Failed;
+                    if (ex is ViewModels.QualityUnavailableException || RequestErrorMessage.Kind(ex) == YolanLive.Core.Helper.LiveFailureKind.Authentication) return RecoveryOutcome.Failed;
                 }
             }
             return RecoveryOutcome.Failed;

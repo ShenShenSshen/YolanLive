@@ -36,8 +36,10 @@
                      <Image x:Name="GameImage" Stretch="Uniform" perf:DecodedImage.Url="{Binding Pic}" AutomationProperties.AccessibilityView="Raw"/>
                  </Grid>
              </Border>
-             <TextBlock Grid.Column="1" Text="{Binding Name}" Style="{StaticResource BodyTextStyle}" VerticalAlignment="Center"
-                        TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                 <TextBlock Text="{Binding Name}" Style="{StaticResource BodyTextStyle}" TextTrimming="CharacterEllipsis"/>
+                 <TextBlock x:Name="GameSources" Style="{StaticResource SecondaryTextStyle}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+             </StackPanel>
              <FontIcon Grid.Column="2" FontFamily="{StaticResource SegoeFluent}" FontSize="12" Glyph="&#xE76C;" Foreground="{ThemeResource AppSecondaryBrush}"/>
              <Button x:Name="PinGame" Grid.Column="2" Width="28" Height="28" MinWidth="0" Padding="2" Opacity="0" IsHitTestVisible="False"
                      Background="{ThemeResource AppHoverBrush}" Foreground="{ThemeResource AppAccentBrush}"><SymbolIcon Symbol="Pin"/></Button>
@@ -53,13 +55,13 @@
          <TextBlock x:Name="PageTitle" Text="找游戏" Style="{StaticResource PageTitleStyle}" TextTrimming="CharacterEllipsis"/>
          <AutoSuggestBox x:Name="HeaderSearch" Grid.Column="2" design:PageDesign.Search="True" Style="{StaticResource BrowseSearchStyle}"
              Width="240" Text="{x:Bind categoryVM.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-             PlaceholderText="筛选游戏，回车搜直播" QueryIcon="Find" AutomationProperties.Name="筛选游戏，回车搜索直播或打开链接"/>
+             PlaceholderText="游戏名、别名或拼音，回车搜直播" QueryIcon="Find" AutomationProperties.Name="筛选游戏，回车搜索直播或打开链接"/>
          <Button x:Name="CompactSearch" Grid.Column="2" Style="{StaticResource ToolbarIconStyle}" Visibility="Collapsed"
              ToolTipService.ToolTip="筛选游戏或搜索直播" AutomationProperties.Name="筛选游戏或搜索直播">
              <Button.Flyout><Flyout x:Name="GameFilterFlyout" Placement="BottomEdgeAlignedRight" Opened="GameFilterFlyout_Opened">
                  <AutoSuggestBox x:Name="CompactQuery" Width="240" Style="{StaticResource BrowseSearchStyle}"
                      Text="{x:Bind categoryVM.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                     PlaceholderText="筛选游戏，回车搜直播" QueryIcon="Find" QuerySubmitted="CompactQuery_Submitted"
+                     PlaceholderText="游戏名、别名或拼音，回车搜直播" QueryIcon="Find" QuerySubmitted="CompactQuery_Submitted"
                      AutomationProperties.Name="筛选游戏，回车搜索直播或打开链接"/>
              </Flyout></Button.Flyout>
              <Grid><SymbolIcon Symbol="Find"/><Ellipse x:Name="FilterMarker" Width="5" Height="5" Fill="{ThemeResource AppAccentBrush}"
@@ -79,7 +81,7 @@
  <ListView.ItemTemplate><DataTemplate x:DataType="models:LiveCategory"><TextBlock Style="{StaticResource NavigationTextStyle}" Margin="0" VerticalAlignment="Center" Text="{x:Bind Name}" TextTrimming="None" TextWrapping="Wrap" TextAlignment="Center" ToolTipService.ToolTip="{x:Bind Name}" FontSize="{StaticResource BodyTextSize}" LineHeight="20"/></DataTemplate></ListView.ItemTemplate>
  </ListView>
  </StackPanel>
- <controls:MyAdaptiveGridView DesiredWidth="226" ItemHeight="88" ItemTemplate="{StaticResource DirectoryGameTemplate}" x:Name="GamesGrid" Grid.Row="2" Padding="0" Margin="-8,0,-8,-8" ItemsSource="{x:Bind categoryVM.Items}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="GridView_ItemClick" ContainerContentChanging="GamesGrid_ContainerContentChanging">
+ <controls:MyAdaptiveGridView DesiredWidth="252" ItemHeight="88" ItemTemplate="{StaticResource DirectoryGameTemplate}" x:Name="GamesGrid" Grid.Row="2" Padding="0" Margin="-8,0,-8,-8" ItemsSource="{x:Bind categoryVM.Items}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="GridView_ItemClick" ContainerContentChanging="GamesGrid_ContainerContentChanging">
  <controls:MyAdaptiveGridView.Resources>
  <SolidColorBrush x:Key="GridViewItemBackgroundPointerOver" Color="{ThemeResource AppHoverColor}"/>
  <SolidColorBrush x:Key="GridViewItemBackgroundPressed" Color="{ThemeResource AppPressedColor}"/>

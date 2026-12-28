@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 namespace YolanLive.WinUI;
 internal static class CategoryRepro
 {
-    private static readonly string Report = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PlayWin", "category-repro.log");
+    private static readonly string Report = Path.Combine(YolanLive.WinUI.Helper.AppPaths.DataDirectory, "category-repro.log");
     private static int errors;
     public static void RecordError(Exception exception)
     {
@@ -25,7 +25,7 @@ internal static class CategoryRepro
         window.Activate();
         if (Environment.GetCommandLineArgs().Contains("--use-saved-login"))
         {
-            var settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PlayWin", "settings.json");
+            var settingsPath = Path.Combine(YolanLive.WinUI.Helper.AppPaths.DataDirectory, "settings.json");
             var saved = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(settingsPath));
             foreach (var key in new[] { Helper.SettingHelper.THEME, Helper.SettingHelper.WINDOW_SIZE, Helper.SettingHelper.PANE_DISPLAY_MODE,
                 Helper.SettingHelper.BILI_COOKIE, Helper.SettingHelper.BILI_USER_ID, Helper.SettingHelper.DOUYIN_COOKIE, Helper.SettingHelper.DOUYIN_USER_AGENT })
@@ -37,7 +37,7 @@ internal static class CategoryRepro
         }
         if (Environment.GetCommandLineArgs().Contains("--use-browser-login"))
         {
-            var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PlayWin", "DouyinWebView");
+            var profile = Path.Combine(YolanLive.WinUI.Helper.AppPaths.DataDirectory, "DouyinWebView");
             var environment = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateWithOptionsAsync(null, profile, null);
             var controller = await environment.CreateCoreWebView2ControllerAsync(Microsoft.Web.WebView2.Core.CoreWebView2ControllerWindowReference.CreateFromWindowHandle((ulong)window.Handle));
             try

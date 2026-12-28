@@ -14,6 +14,18 @@ namespace YolanLive.WinUI.ViewModels
     public class LiveRoomVM : BaseViewModel
     {
         public event EventHandler<string> ChangedPlayUrl;
+        internal event Action<string> PlaybackProblem;
+        private void Problem(string message)
+        {
+            if (PlaybackProblem != null) PlaybackProblem(message);
+            else Utils.ShowMessageToast(message);
+        }
+        internal void SelectRecoveryLine(PlayurlLine line)
+        {
+            suppressPlayback = true;
+            try { CurrentLine = line; }
+            finally { suppressPlayback = false; }
+        }
         private string loadingStage = "";
         public string LoadingStage
         {
@@ -111,7 +123,7 @@ namespace YolanLive.WinUI.ViewModels
         }
 
         private LivePlayQuality currentQuality;
-        private bool restoringQuality;
+        private LivePlayQuality readyQuality;
         private bool suppressPlayback;
         private int loadGeneration, urlGeneration;
         private CancellationTokenSource loadCancellation, urlCancellation;
@@ -125,7 +137,6 @@ namespace YolanLive.WinUI.ViewModels
                     return;
                 }
                 currentQuality = value;
-                if (!restoringQuality && Site != null) SettingHelper.SetValue(SettingHelper.PREFERRED_QUALITY + Site.Name, value.Quality);
                 DoPropertyChanged("CurrentQuality");
                 if (!suppressPlayback) LoadPlayUrl();
             }
@@ -175,7 +186,7 @@ namespace YolanLive.WinUI.ViewModels
                 Site = site;
                 RoomID = roomId?.ToString();
                 detail = null;
-                currentQuality = null;
+                readyQuality = currentQuality = null;
                 currentLine = null;
                 Qualities = null;
                 Lines = null;
@@ -199,24 +210,24 @@ namespace YolanLive.WinUI.ViewModels
                     Qualities = qualities;
                     if (Qualities != null && Qualities.Count > 0)
                     {
-                        restoringQuality = suppressPlayback = true;
+                        suppressPlayback = true;
                         try { CurrentQuality = GetPreferredQuality(Site, Qualities); }
-                        finally { restoringQuality = suppressPlayback = false; }
+                        finally { suppressPlayback = false; }
                         await LoadPlayUrlAsync(operation.Token);
                         operation.Token.ThrowIfCancellationRequested();
                         if (generation != loadGeneration) return;
                     }
-                    // var u = await Site.GetPlayUrls(result, q[0]);
-                    //ChangedPlayUrl?.Invoke(this, u[0]);
+                    else Problem("平台没有返回可用画质，请稍后再试");
                 }
+                else Problem("主播暂未开播");
                 RecordHistory();
 
             }
             catch (OperationCanceledException) when (operation.IsCancellationRequested)
-            { if (generation == loadGeneration && !cancellationToken.IsCancellationRequested) HandleError(new TimeoutException(), "房间加载超时，请重试"); }
+            { if (generation == loadGeneration && !cancellationToken.IsCancellationRequested) Problem("房间加载超时，请重试"); }
             catch (Exception ex)
             {
-                if (generation == loadGeneration) HandleError(ex, RequestErrorMessage.Report(ex, site.Name));
+                if (generation == loadGeneration) Problem(RequestErrorMessage.Report(ex, site.Name));
             }
             finally
             {
@@ -248,15 +259,15 @@ namespace YolanLive.WinUI.ViewModels
             Site = room.Source;
             RoomId = room.RoomID;
             ApplyRoomDetail(prepared.Detail);
-            restoringQuality = suppressPlayback = true;
+            suppressPlayback = true;
             try
             {
                 Qualities = prepared.Qualities;
-                CurrentQuality = prepared.Quality;
+                CurrentQuality = readyQuality = prepared.Quality;
                 Lines = prepared.Lines;
                 CurrentLine = line;
             }
-            finally { restoringQuality = suppressPlayback = false; }
+            finally { suppressPlayback = false; }
             RecordHistory();
         }
 
@@ -320,8 +331,8 @@ namespace YolanLive.WinUI.ViewModels
             MessageCenter.UpdateFavorite();
         }
 
-        public async void LoadPlayUrl() => await LoadPlayUrlAsync();
-        internal async Task LoadPlayUrlAsync(CancellationToken cancellationToken = default)
+        public async void LoadPlayUrl() => await LoadPlayUrlAsync(rememberChoice: true);
+        internal async Task LoadPlayUrlAsync(CancellationToken cancellationToken = default, bool rememberChoice = false)
         {
             urlCancellation?.Cancel();
             var operation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -331,26 +342,39 @@ namespace YolanLive.WinUI.ViewModels
             try
             {
                 LoadingStage = "正在获取播放线路…";
-                var data = await Site.GetPlayUrls(detail, CurrentQuality, operation.Token).WaitAsync(operation.Token);
+                // Keep the current stream and line intact until the new request commits.
+                var requested = CurrentQuality;
+                var data = await Site.GetPlayUrls(detail, requested, operation.Token).WaitAsync(operation.Token);
                 operation.Token.ThrowIfCancellationRequested();
                 if (generation != urlGeneration) return;
-                if (data.Count == 0)
+                var valid = data.Where(url => !string.IsNullOrWhiteSpace(url)).ToList();
+                if (valid.Count == 0)
                 {
-                    Utils.ShowMessageToast("加载播放地址失败");
+                    Problem("当前画质没有可用线路，请切换画质或重试");
                     return;
                 }
-                Lines = BuildLines(data);
+                if (rememberChoice) SettingHelper.SetValue(SettingHelper.PREFERRED_QUALITY + Site.Name, requested.Quality, true);
+                readyQuality = requested;
+                Lines = BuildLines(valid);
                 CurrentLine = Lines[0];
             }
             catch (OperationCanceledException) when (operation.IsCancellationRequested)
-            { if (generation == urlGeneration && !cancellationToken.IsCancellationRequested) Utils.ShowMessageToast("播放地址加载超时，请重试"); }
+            { if (generation == urlGeneration && !cancellationToken.IsCancellationRequested) Problem("播放地址加载超时，请重试"); }
             catch (Exception ex)
             {
-                if (generation == urlGeneration) Utils.ShowMessageToast(RequestErrorMessage.Report(ex, Site.Name));
+                if (generation == urlGeneration) Problem(RequestErrorMessage.Report(ex, Site.Name));
             }
             finally
             {
-                if (generation == urlGeneration) LoadingStage = "";
+                if (generation == urlGeneration)
+                {
+                    if (rememberChoice && currentQuality != readyQuality)
+                    {
+                        currentQuality = readyQuality;
+                        DoPropertyChanged(nameof(CurrentQuality));
+                    }
+                    LoadingStage = "";
+                }
                 if (urlCancellation == operation) urlCancellation = null;
                 operation.Dispose();
             }
@@ -364,32 +388,46 @@ namespace YolanLive.WinUI.ViewModels
         {
             if (Site == null || RoomId == null) throw new InvalidOperationException("没有正在播放的直播间");
             var generation = loadGeneration;
-            var refreshed = await Site.GetRoomDetail(RoomId, cancellation);
+            var refreshed = await Site.GetRoomDetail(RoomId, cancellation).WaitAsync(cancellation);
             cancellation.ThrowIfCancellationRequested();
             if (generation != loadGeneration) throw new OperationCanceledException(cancellation);
             Living = refreshed.Status;
             if (!Living) return null;
-            var available = await Site.GetPlayQuality(refreshed, cancellation);
-            var quality = available.FirstOrDefault(q => q.Quality == CurrentQuality?.Quality) ?? GetPreferredQuality(Site, available);
-            if (quality == null) throw new InvalidOperationException("平台未返回可用画质");
-            var urls = await Site.GetPlayUrls(refreshed, quality, cancellation);
+            var available = await Site.GetPlayQuality(refreshed, cancellation).WaitAsync(cancellation);
+            cancellation.ThrowIfCancellationRequested();
+            if (generation != loadGeneration) throw new OperationCanceledException(cancellation);
+            var quality = available.FirstOrDefault(q => q.Quality == CurrentQuality?.Quality);
+            if (quality == null)
+            {
+                detail = refreshed;
+                Qualities = available;
+                readyQuality = currentQuality = null;
+                currentLine = null;
+                Lines = null;
+                DoPropertyChanged(nameof(CurrentQuality));
+                DoPropertyChanged(nameof(CurrentLine));
+                throw new QualityUnavailableException();
+            }
+            var urls = await Site.GetPlayUrls(refreshed, quality, cancellation).WaitAsync(cancellation);
             cancellation.ThrowIfCancellationRequested();
             if (generation != loadGeneration) throw new OperationCanceledException(cancellation);
             if (urls.Count == 0) throw new InvalidOperationException("平台未返回播放地址");
             urlGeneration++;
             detail = refreshed;
-            restoringQuality = suppressPlayback = true;
+            suppressPlayback = true;
             try
             {
                 Qualities = available;
-                CurrentQuality = quality;
+                CurrentQuality = readyQuality = quality;
                 Lines = BuildLines(urls);
                 CurrentLine = Lines[0];
             }
-            finally { restoringQuality = suppressPlayback = false; }
+            finally { suppressPlayback = false; }
             return urls[0];
         }
     }
+
+    internal sealed class QualityUnavailableException : Exception { }
 
     public class PlayurlLine
     {

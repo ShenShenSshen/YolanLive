@@ -73,6 +73,17 @@ internal static class FavoriteGroupChecks
                         var text = Children(card).OfType<TextBlock>().Where(block => block.ActualWidth > 0 && block.Visibility == Visibility.Visible).ToArray();
                         var expected = item.LiveStatus ? "直播中" : item.IsOffline ? "未开播" : "状态待确认";
                         Check(text.Any(block => block.Text == expected), "The current status label was not rendered.");
+                        var bell = Children(card).OfType<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>().Single();
+                        Check(bell.Tag == item && bell.ActualWidth >= 32 && !text.First(block => block.Text == expected).IsTextTrimmed,
+                            "The alert button lost its streamer or clipped the status.");
+                        if (item.LiveStatus)
+                        {
+                            var label = text.Single(block => block.Text == expected);
+                            var panel = (Border)VisualTreeHelper.GetParent(VisualTreeHelper.GetParent(label));
+                            var contrast = VisualDesignChecks.Contrast(((SolidColorBrush)label.Foreground).Color,
+                                ((SolidColorBrush)panel.Background).Color);
+                            Check(contrast >= 4.5, $"On-air label contrast too low for {theme}: {contrast:F2}");
+                        }
                         Check(card.Focus(FocusState.Keyboard), "Grouped card lost keyboard focus.");
                     }
                     window.Root.Content = null;

@@ -13,7 +13,7 @@
             <Grid Margin="0" HorizontalAlignment="Stretch">
                 <StackPanel x:Name="SettingsCards" MaxWidth="1040" HorizontalAlignment="Stretch">
                     <TextBlock Margin="0,0,0,12" Style="{StaticResource SectionTitleStyle}">常规</TextBlock>
-                    <Border x:Name="SettingsGeneralGroup" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardOutlineBrush}" BorderThickness="1" CornerRadius="10">
+                    <Border x:Name="SettingsGeneralGroup" Background="{ThemeResource AppSurfaceBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" CornerRadius="12">
                     <StackPanel>
                     <Grid Padding="16" Background="{ThemeResource SystemControlTransparentBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" CornerRadius="0">
                         <StackPanel VerticalAlignment="Center" Spacing="4">
@@ -60,7 +60,7 @@
                     </StackPanel>
                     </Border>
                     <TextBlock Margin="0,24,0,12" Style="{StaticResource SectionTitleStyle}">播放</TextBlock>
-                    <Border x:Name="SettingsPlaybackGroup" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardOutlineBrush}" BorderThickness="1" CornerRadius="10">
+                    <Border x:Name="SettingsPlaybackGroup" Background="{ThemeResource AppSurfaceBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" CornerRadius="12">
                     <StackPanel>
                     <Grid x:Name="SettingsNewWindow" Padding="16" Background="{ThemeResource SystemControlTransparentBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" CornerRadius="0">
                         <StackPanel VerticalAlignment="Center" Spacing="4">
@@ -85,8 +85,30 @@
 
                     </StackPanel>
                     </Border>
+                    <TextBlock Margin="0,24,0,12" Style="{StaticResource SectionTitleStyle}">快捷键与备份</TextBlock>
+                    <Border x:Name="SettingsToolsGroup" Background="{ThemeResource AppSurfaceBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" CornerRadius="12">
+                        <StackPanel>
+                            <Grid Padding="16" BorderBrush="{ThemeResource AppBorderBrush}">
+                                <StackPanel VerticalAlignment="Center" Spacing="4">
+                                    <TextBlock Style="{StaticResource BodyTextStyle}" Text="播放快捷键"/>
+                                    <TextBlock Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" Text="在播放器内切换房间、静音、全屏或截图"/>
+                                </StackPanel>
+                                <Button x:Name="EditPlayerKeys" Content="自定义" Click="EditKeys_Click" Style="{StaticResource PageActionButtonStyle}"/>
+                            </Grid>
+                            <Grid Padding="16" BorderBrush="{ThemeResource AppBorderBrush}">
+                                <StackPanel VerticalAlignment="Center" Spacing="4">
+                                    <TextBlock Style="{StaticResource BodyTextStyle}" Text="本地备份"/>
+                                    <TextBlock Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" Text="备份偏好、关注和常看游戏。登录信息、历史和提醒保留在本机。"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+                                    <Button x:Name="ExportSettings" Content="导出备份" Click="ExportSettings_Click" Style="{StaticResource PageActionButtonStyle}"/>
+                                    <Button x:Name="ImportSettings" Content="导入备份" Click="ImportSettings_Click" Style="{StaticResource PageActionButtonStyle}"/>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
                     <TextBlock Margin="0,24,0,12" Style="{StaticResource SectionTitleStyle}">账号</TextBlock>
-                    <Border x:Name="SettingsAccountsGroup" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardOutlineBrush}" BorderThickness="1" CornerRadius="10">
+                    <Border x:Name="SettingsAccountsGroup" Background="{ThemeResource AppSurfaceBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" CornerRadius="12">
                     <StackPanel>
                     <Grid Padding="16" Background="{ThemeResource SystemControlTransparentBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" CornerRadius="0">
                         <StackPanel Orientation="Horizontal">
@@ -130,7 +152,7 @@
                     </StackPanel>
                     </Border>
                     <TextBlock Margin="0,24,0,12" Style="{StaticResource SectionTitleStyle}">关于与更新</TextBlock>
-                    <Border x:Name="SettingsAboutGroup" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardOutlineBrush}" BorderThickness="1" CornerRadius="10">
+                    <Border x:Name="SettingsAboutGroup" Background="{ThemeResource AppSurfaceBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" CornerRadius="12">
                     <StackPanel>
                     <Grid Padding="16" Background="{ThemeResource SystemControlTransparentBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" CornerRadius="0">
                         <Grid ColumnSpacing="12" VerticalAlignment="Center">
@@ -163,7 +185,7 @@
                     </StackPanel>
                     </Border>
                     <TextBlock Margin="0,24,0,12" Style="{StaticResource SectionTitleStyle}">反馈与建议</TextBlock>
-                    <Border Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardOutlineBrush}" BorderThickness="1" CornerRadius="10">
+                    <Border Background="{ThemeResource AppSurfaceBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" CornerRadius="12">
                         <StackPanel>
                             <Grid x:Name="SettingsProblem" Padding="16" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                                 <Grid ColumnSpacing="12" VerticalAlignment="Center">

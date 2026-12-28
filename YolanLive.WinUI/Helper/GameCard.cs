@@ -66,6 +66,12 @@ public static class GameCard
         internal void Update()
         {
             var game = root.DataContext as LiveGameCategory;
+            if (root.FindName("GameSources") is TextBlock sites)
+            {
+                sites.Text = string.Join(" · ", MainVM.Sites.Where(s => game?.Sources?.Any(source => source.Site == s.LiveSite) == true)
+                    .Select(s => s.SiteType == LiveSite.Bilibili ? "B站" : s.Label));
+                ToolTipService.SetToolTip(root, game?.Name + "\n" + sites.Text);
+            }
             var site = Site(game);
             var pinned = site != null && BrowsePreferences.IsPinned(site, BrowsePreferences.ForSite(site, game));
             var focus = root.XamlRoot == null ? null : FocusManager.GetFocusedElement(root.XamlRoot) as DependencyObject;

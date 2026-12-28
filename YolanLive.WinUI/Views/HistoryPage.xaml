@@ -6,13 +6,16 @@
         <TitleBar x:Name="BrowserTitleBar" Style="{StaticResource BrowserTitleBarStyle}"><Grid x:Name="BrowseHeader" Margin="0" MinHeight="72" ColumnSpacing="12">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock x:Name="PageTitle" Margin="0,0,8,0" Style="{StaticResource PageTitleStyle}" Text="观看历史"/>
-            <AutoSuggestBox x:Name="HeaderSearch" Grid.Column="2" design:PageDesign.Search="True" Style="{StaticResource BrowseSearchStyle}" Width="240" PlaceholderText="全平台搜索或粘贴链接" QueryIcon="Find" AutomationProperties.Name="全平台搜索或直播链接"/><Button x:Name="CompactSearch" Grid.Column="2" Style="{StaticResource ToolbarIconStyle}" Visibility="Collapsed" ToolTipService.ToolTip="全平台搜索" AutomationProperties.Name="全平台搜索" design:PageDesign.CompactSearch="True"><SymbolIcon Symbol="Find"/></Button>
+            <AutoSuggestBox x:Name="HeaderSearch" Grid.Column="2" design:PageDesign.Search="True" Style="{StaticResource BrowseSearchStyle}" Width="240" PlaceholderText="筛选历史，回车搜全平台" QueryIcon="Find" Text="{x:Bind historyVM.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="筛选历史或回车搜索全平台"/><Button x:Name="CompactSearch" Grid.Column="2" Style="{StaticResource ToolbarIconStyle}" Visibility="Collapsed" ToolTipService.ToolTip="筛选历史或全平台搜索" AutomationProperties.Name="筛选历史或全平台搜索" design:PageDesign.CompactSearch="True"><SymbolIcon Symbol="Find"/></Button>
             <StackPanel x:Name="HeaderActions" Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button x:Name="ViewingReport" Style="{StaticResource ToolbarIconStyle}" Click="ViewingReport_Click" ToolTipService.ToolTip="观看统计" AutomationProperties.Name="观看统计">
+                    <FontIcon FontFamily="{StaticResource SegoeFluent}" Glyph="&#xE9D9;" FontSize="16"/>
+                </Button>
                 <Button Style="{StaticResource ToolbarIconStyle}" Command="{x:Bind historyVM.CleanCommand}" IsEnabled="{x:Bind historyVM.CanRefresh, Mode=OneWay}" ToolTipService.ToolTip="清空历史" AutomationProperties.Name="清空历史"><SymbolIcon Symbol="Delete"/></Button>
                 <Button x:Name="HeaderRefresh" IsEnabled="{x:Bind historyVM.CanRefresh, Mode=OneWay}" Style="{StaticResource ToolbarIconStyle}" Command="{x:Bind historyVM.RefreshCommand}" ToolTipService.ToolTip="刷新" AutomationProperties.Name="刷新"><Grid><FontIcon Visibility="{x:Bind historyVM.CanRefresh, Mode=OneWay}" FontFamily="{StaticResource SegoeFluent}" FontSize="16" Glyph=""/><ProgressRing Width="16" Height="16" IsActive="{x:Bind historyVM.Loading, Mode=OneWay}" Visibility="{x:Bind historyVM.Loading, Mode=OneWay}"/></Grid></Button>
             </StackPanel>
         </Grid></TitleBar>
-        <AutoSuggestBox x:Name="LocalFilter" Grid.Row="1" Margin="0,0,0,12" HorizontalAlignment="Left" Width="240" PlaceholderText="筛选历史：主播或平台" QueryIcon="Find" Text="{x:Bind historyVM.FilterText, Mode=TwoWay}" AutomationProperties.Name="筛选当前观看历史" Style="{StaticResource BrowseSearchStyle}"/>
+
         <ListView x:Name="HistoryList" Grid.Row="3" Padding="0" SelectionMode="None" IsItemClickEnabled="True" ItemClick="ls_ItemClick" ItemsSource="{Binding Source={StaticResource HistoryGroups}}">
             <ListView.GroupStyle><GroupStyle HidesIfEmpty="True"><GroupStyle.HeaderTemplate><DataTemplate x:DataType="models:HistoryGroup"><TextBlock Text="{x:Bind Title}" Style="{StaticResource SectionTitleStyle}" Margin="0,12,0,8"/></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></ListView.GroupStyle>
             <ListView.ItemContainerStyle><Style TargetType="ListViewItem">

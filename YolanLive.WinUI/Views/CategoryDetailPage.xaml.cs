@@ -13,13 +13,45 @@ public sealed partial class CategoryDetailPage : Page
 {
     readonly CategoryDetailVM categoryDetailVM = new();
     readonly Site[] platforms = MainVM.Sites.ToArray();
+    private bool compactRequested;
     private bool selectingCategory;
+    private void ArrangeFilters()
+    {
+        if (GamePlatforms.ContainerFromIndex(0) is not ListViewItem first || first.ActualWidth <= 0) return;
+        var cellWidth = Math.Ceiling(first.ActualWidth + first.Margin.Left + first.Margin.Right);
+        var cellHeight = first.ActualHeight + first.Margin.Top + first.Margin.Bottom;
+        var rowWidth = cellWidth * GamePlatforms.Items.Count + FilterRow.ColumnSpacing + Math.Ceiling(FilterActions.ActualWidth) + 4;
+        // Keep the title readable and avoid wrapping inside the single-line window caption.
+        var compact = compactRequested && BrowseHeader.ActualWidth >= rowWidth + 112 &&
+            Math.Max(cellHeight, FilterActions.ActualHeight) <= BrowserTitleBar.ActualHeight;
+        if (compact) FilterRow.Width = rowWidth;
+        if ((TitleSlot.Child != null) == compact) return;
+        if (compact)
+        {
+            FilterSlot.Child = null;
+            TitleSlot.Child = FilterRow;
+        }
+        else
+        {
+            TitleSlot.Child = null;
+            FilterRow.Width = double.NaN;
+            FilterSlot.Child = FilterRow;
+        }
+        GameLogo.Visibility = FilterSlot.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        PageTitle.FontSize = compact ? 17 : 22;
+        BrowserTitleBar.RecomputeDragRegions();
+        InteractionMotion.Reveal(FilterRow, 145);
+    }
     private CancellationTokenSource randomPick;
     public CategoryDetailPage()
     {
         InitializeComponent(); NavigationCacheMode = NavigationCacheMode.Enabled;
         GamePlatforms.ItemsSource = new[] { "全部平台" }.Concat(platforms.Select(site => site.Label)).ToArray();
 
+        DetailRooms.CompactHeaderChanged += value => { compactRequested = value; ArrangeFilters(); };
+        BrowseHeader.SizeChanged += (_, _) => ArrangeFilters();
+        FilterActions.SizeChanged += (_, _) => ArrangeFilters();
+        GamePlatforms.SizeChanged += (_, _) => ArrangeFilters();
         Unloaded += (_, _) => CancelPending();
         _ = new PageStatusRefresh(this, () => categoryDetailVM.HasLoaded ? categoryDetailVM.HideStoppedAsync() : categoryDetailVM.LoadAsync(), CancelPending);
     }
@@ -28,6 +60,8 @@ public sealed partial class CategoryDetailPage : Page
         base.OnNavigatedTo(e);
         if (e.NavigationMode == NavigationMode.New && e.Parameter is LiveGameCategory category)
         {
+            LocalGames.Visit(category.Name);
+            DetailRooms.ResetScroll();
             selectingCategory = true;
             GamePlatforms.SelectedIndex = 0;
             selectingCategory = false;
@@ -50,6 +84,7 @@ public sealed partial class CategoryDetailPage : Page
         PlatformTabAnimation.Play(GamePlatforms, e);
         var index = GamePlatforms.SelectedIndex;
         CancelRandomPick();
+        DetailRooms.ResetScroll();
         var load = categoryDetailVM.SelectPlatformAsync(index == 0 ? null : platforms[index - 1].LiveSite);
         UpdateRandomButton();
         await load;
@@ -125,6 +160,6 @@ public sealed partial class CategoryDetailPage : Page
         MessageCenter.OpenLiveRoom(room.Source, room, null, CaptureGameScope());
     }
 
-    private GamePlaybackScope CaptureGameScope() => new(categoryDetailVM.Category.Name,
+    internal GamePlaybackScope CaptureGameScope() => new(categoryDetailVM.Category.Name,
         GamePlatforms.SelectedItem as string ?? "全部平台", categoryDetailVM.GetActiveSources(), categoryDetailVM.Items);
 }

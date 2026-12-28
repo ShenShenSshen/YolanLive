@@ -54,6 +54,21 @@ namespace YolanLive.WinUI.Views
 
         }
 
+        private void Alert_Click(object sender, RoutedEventArgs args)
+        {
+            if (sender is not ToggleButton { Tag: FavoriteItem item } button) return;
+            try
+            {
+                LiveAlerts.Set(item, button.IsChecked == true);
+                Utils.ShowMessageToast(item.AlertEnabled ? "已开启提醒，游岚运行时会提示开播" : "已关闭开播提醒");
+            }
+            catch (Exception ex)
+            {
+                button.IsChecked = item.AlertEnabled;
+                LogHelper.Log("保存开播提醒失败", LogType.ERROR, ex);
+                Utils.ShowMessageToast("开播提醒设置未保存");
+            }
+        }
         private void ls_ItemClick(object sender, ItemClickEventArgs e)
         {
             if (e.ClickedItem is not FavoriteItem item) return;

@@ -25,6 +25,14 @@ internal static class GameCatalog
     private static readonly object Gate = new();
     private static readonly Dictionary<ILiveSite, Entry> Entries = new();
     private static long hits, loads;
+    internal static List<LiveGameSource> Snapshot()
+    {
+        lock (Gate)
+            return Entries.Where(x => x.Value.Expires > DateTime.UtcNow && x.Value.Value != null)
+                .SelectMany(x => x.Value.Value.SelectMany(group => group.Children)
+                    .Where(c => c.ID != "0" && !string.IsNullOrWhiteSpace(c.Name))
+                    .Select(c => new LiveGameSource { Site = x.Key, Category = c })).ToList();
+    }
     internal static long Hits => Interlocked.Read(ref hits);
     internal static long Loads => Interlocked.Read(ref loads);
     internal static void Invalidate(ILiveSite site) { lock (Gate) if (Entries.TryGetValue(site, out var entry)) entry.Expires = DateTime.MinValue; }

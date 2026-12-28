@@ -62,10 +62,11 @@ internal static class RandomLive
         => (await PickPreparedAsync(cancellation, excluded))?.Room;
 
     internal static async Task<RandomRoomSelection> PickPreparedAsync(CancellationToken cancellation,
-        IReadOnlySet<string> excluded = null, IReadOnlyList<LiveGameSource> gameScope = null)
+        IReadOnlySet<string> excluded = null, IReadOnlyList<LiveGameSource> gameScope = null, DiscoveryOptions options = null, IReadOnlySet<(string,string)> skipped = null)
     {
         // Shuffle platforms before consulting their pools: cache hits must not favor one platform.
-        var platforms = MainVM.Sites.Where(platform => gameScope == null ||
+        options ??= new();
+        var platforms = MainVM.Sites.Where(p => options.Platform == null || p.LiveSite == options.Platform).Where(platform => gameScope == null ||
             gameScope.Any(source => source.Site == platform.LiveSite)).ToArray();
         Random.Shared.Shuffle(platforms);
         Exception lastError = null;
@@ -78,8 +79,8 @@ internal static class RandomLive
             var tried = new HashSet<string>();
             async Task<RandomRoomSelection> ChooseAsync(IEnumerable<LiveRoomItem> rooms)
             {
-                var candidates = rooms.Where(r => r.IsLive == true && !string.IsNullOrWhiteSpace(r.RoomID) &&
-                    excluded?.Contains(platform.LiveSite.Name + ":" + r.RoomID) != true && !tried.Contains(r.RoomID)).DistinctBy(r => r.RoomID).ToArray();
+                var candidates = options.Select(rooms.Where(r => skipped?.Contains((platform.LiveSite.Name,r.UserName)) != true && r.IsLive == true && !string.IsNullOrWhiteSpace(r.RoomID) &&
+                    excluded?.Contains(platform.LiveSite.Name + ":" + r.RoomID) != true && !tried.Contains(r.RoomID)).DistinctBy(r => r.RoomID));
                 Random.Shared.Shuffle(candidates);
                 foreach (var room in candidates.Take(3 - tried.Count))
                 {

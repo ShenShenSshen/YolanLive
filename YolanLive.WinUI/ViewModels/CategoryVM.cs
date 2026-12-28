@@ -110,6 +110,9 @@ public class CategoryVM : BaseViewModel
                 }).OrderBy(game => game.Name).ToList();
             foreach (var game in directoryGames)
                 if (game.Pic?.StartsWith("//", StringComparison.Ordinal) == true) game.Pic = "https:" + game.Pic;
+            var namesToIndex = directoryGames.Select(g => g.Name).ToArray();
+            await Task.Run(() => GameLookup.Index(namesToIndex, cancellation), cancellation);
+            if (current != generation) return;
             directoryGroups = entries.GroupBy(entry => entry.group).ToDictionary(
                 group => group.Key,
                 group => group.Select(entry => GameNameKey(entry.source.Category.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase));
@@ -140,8 +143,7 @@ public class CategoryVM : BaseViewModel
     }
 
     // Fold spelling differences only. Preserve meaningful characters and edition suffixes.
-    private static string GameNameKey(string name) => new(name.Normalize(NormalizationForm.FormKC)
-        .Where(character => !char.IsWhiteSpace(character) && character != ':').ToArray());
+    private static string GameNameKey(string name) => GameLookup.Key(name);
 
     private static string DirectoryGroup(LiveSite site, string id) => (site, id) switch
     {
@@ -207,8 +209,14 @@ public class CategoryVM : BaseViewModel
             var filteringDirectory = !string.IsNullOrWhiteSpace(FilterText);
             var matches = directoryGames.Where(game => filteringDirectory
                 ? query.Length == 0 ? ListProjection.Matches(FilterText, game.Name)
-                    : GameNameKey(game.Name).Contains(query, StringComparison.OrdinalIgnoreCase)
+                    : GameLookup.Match(game.Name, query)
                 : names == null || names.Contains(GameNameKey(game.Name)));
+            if (!filteringDirectory)
+            {
+                var recent = LocalGames.Recent();
+                matches = matches.OrderBy(game => recent.IndexOf(GameNameKey(game.Name)) is int index && index >= 0 ? index : int.MaxValue);
+            }
+            else matches = matches.OrderByDescending(game => string.Equals(GameNameKey(game.Name), query, StringComparison.OrdinalIgnoreCase));
             ListProjection.Sync(Items, matches);
             EmptyMessage = string.IsNullOrWhiteSpace(FilterText) ? "暂无可用游戏分类" : "没有找到匹配的游戏，试试其他名称";
             IsEmpty = Items.Count == 0;

@@ -119,6 +119,7 @@ namespace YolanLive.WinUI.ViewModels
                     var item = retained.TryGetValue(check.item.ID, out var previous) ? previous : check.item;
                     item.UserName = check.item.UserName; item.Photo = check.item.Photo; item.SiteName = check.item.SiteName;
                     item.ConfirmedLiveStatus = check.failed ? null : check.live;
+                    LiveAlerts.Observe(item, item.ConfirmedLiveStatus);
                     updated.Add(item);
                 }
                 ListProjection.Sync(Items, updated);

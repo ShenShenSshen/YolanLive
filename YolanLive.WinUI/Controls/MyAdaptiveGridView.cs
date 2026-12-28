@@ -16,6 +16,20 @@ public partial class MyAdaptiveGridView : GridView
     public double ItemHeight { get => (double)GetValue(ItemHeightProperty); set => SetValue(ItemHeightProperty, value); }
     private ScrollViewer scrollViewer;
     private double savedOffset;
+    public event System.Action<bool> CompactHeaderChanged;
+    private bool compactHeader;
+    public void ResetScroll()
+    {
+        savedOffset = 0;
+        scrollViewer?.ChangeView(null, 0, null, true);
+        SetCompact(false);
+    }
+    private void SetCompact(bool value)
+    {
+        if (compactHeader == value) return;
+        compactHeader = value;
+        CompactHeaderChanged?.Invoke(value);
+    }
     public MyAdaptiveGridView()
     {
         DefaultStyleKey = typeof(GridView);
@@ -63,6 +77,11 @@ public partial class MyAdaptiveGridView : GridView
     }
     private void ScrollViewer_ViewChanged(object sender, ScrollViewerViewChangedEventArgs args)
     {
+        if (CompactHeaderChanged != null && !args.IsIntermediate)
+        {
+            if (scrollViewer.VerticalOffset < 2) SetCompact(false);
+            else if (scrollViewer.VerticalOffset > 56 && scrollViewer.ScrollableHeight > 210) SetCompact(true);
+        }
         if (!DataLoading && CanLoadMore && scrollViewer.VerticalOffset >= scrollViewer.ScrollableHeight - LoadMoreBottomOffset)
             LoadMoreCommand?.Execute(null);
     }

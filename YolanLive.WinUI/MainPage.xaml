@@ -42,12 +42,21 @@
                         <FontIcon FontFamily="{StaticResource SegoeFluent}" Glyph=""/>
                     </muxc:NavigationViewItem.Icon>
                 </muxc:NavigationViewItem>
-                <muxc:NavigationViewItem x:Name="RandomLiveItem" Content="随便逛逛" Tag="RandomLive" SelectsOnInvoked="False" ToolTipService.ToolTip="从四个平台随机看游戏直播" AutomationProperties.Name="随便逛逛">
+                <muxc:NavigationViewItem x:Name="RandomLiveItem" Tag="RandomLive" SelectsOnInvoked="False" ToolTipService.ToolTip="随便逛逛 · 右键选择发现模式" AutomationProperties.Name="随便逛逛">
                     <muxc:NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource SegoeFluent}" Glyph=""/>
                     </muxc:NavigationViewItem.Icon>
+                    <muxc:NavigationViewItem.Content>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock x:Name="RandomText" Text="随便逛逛" VerticalAlignment="Center"/>
+                            <Button x:Name="DiscoverButton" Width="28" Height="28" Background="Transparent" BorderThickness="0"
+                                    Padding="0" CornerRadius="8" ToolTipService.ToolTip="选择发现模式" AutomationProperties.Name="选择发现模式">
+                                <FontIcon FontFamily="{StaticResource SegoeFluent}" Glyph="&#xE70D;" FontSize="11"/>
+                            </Button>
+                        </StackPanel>
+                    </muxc:NavigationViewItem.Content>
                 </muxc:NavigationViewItem>
-                <muxc:NavigationViewItem Content="分类" Tag="CategoryPage" ToolTipService.ToolTip="分类">
+                <muxc:NavigationViewItem x:Name="CategoryNav" Content="分类" Tag="CategoryPage" ToolTipService.ToolTip="分类">
                     <muxc:NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource SegoeFluent}" Glyph=""/>
                     </muxc:NavigationViewItem.Icon>
@@ -63,6 +72,10 @@
                     </muxc:NavigationViewItem.Icon>
                 </muxc:NavigationViewItem>
                 
+                <muxc:NavigationViewItem x:Name="WatchLaterItem" Tag="Later" SelectsOnInvoked="False" Content="待看"
+                    ToolTipService.ToolTip="临时待看 · 退出游岚后清空" AutomationProperties.Name="待看">
+                    <muxc:NavigationViewItem.Icon><FontIcon FontFamily="{StaticResource SegoeFluent}" Glyph="&#xE8FD;"/></muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
                 <!--<muxc:NavigationViewItem Content="设置" Tag="SettingsPage">
                     <muxc:NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource SegoeFluent}" Glyph="&#xE115;" />

@@ -12,7 +12,7 @@ using YolanLive.WinUI.ViewModels;
 namespace YolanLive.WinUI.Helper
 {
 
-    public static class DatabaseHelper
+    public static partial class DatabaseHelper
     {
         static SqliteConnection db;
         public static Task InitializeDatabase(string dataDirectory = null)
@@ -36,6 +36,14 @@ site_name TEXT,
 photo TEXT,
 room_id TEXT,
 watch_time DATETIME);
+CREATE TABLE IF NOT EXISTS AlertOptIn (favorite_id INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS WatchDuration (
+history_id INTEGER NOT NULL, game_name TEXT NOT NULL, elapsed_ms INTEGER NOT NULL,
+PRIMARY KEY(history_id,game_name));
+CREATE TRIGGER IF NOT EXISTS RemoveDuration AFTER DELETE ON History
+BEGIN DELETE FROM WatchDuration WHERE history_id=OLD.id; END;
+CREATE TRIGGER IF NOT EXISTS RemoveAlert AFTER DELETE ON Favorite
+BEGIN DELETE FROM AlertOptIn WHERE favorite_id=OLD.id; END;
 ";
             using SqliteCommand createTable = new SqliteCommand(tableCommand, db);
             createTable.ExecuteNonQuery();
@@ -79,6 +87,7 @@ watch_time DATETIME);
             command.CommandText = "DELETE FROM Favorite WHERE id=@id";
             command.Parameters.AddWithValue("@id", id);
             command.ExecuteNonQuery();
+            LiveAlerts.Remove(id);
 
         }
 
@@ -88,13 +97,15 @@ watch_time DATETIME);
             command.Connection = db;
             command.CommandText = "DELETE FROM Favorite";
             command.ExecuteNonQuery();
+            LiveAlerts.Clear();
 
         }
 
-        public async static Task<List<FavoriteItem>> GetFavorites()
+        public static Task<List<FavoriteItem>> GetFavorites() => ReadFavorites(false);
+        internal async static Task<List<FavoriteItem>> ReadFavorites(bool alertsOnly)
         {
             List<FavoriteItem> favoriteItems = new List<FavoriteItem>();
-            using SqliteCommand command = new SqliteCommand("SELECT * FROM Favorite", db);
+            using SqliteCommand command = new SqliteCommand(alertsOnly ? "SELECT f.* FROM Favorite f JOIN AlertOptIn a ON f.id=a.favorite_id" : "SELECT * FROM Favorite", db);
             using var reader =await command.ExecuteReaderAsync();
             while (reader.Read())
             {

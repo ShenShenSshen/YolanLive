@@ -29,7 +29,7 @@ internal static class VisualDesignChecks
             foreach (var descendant in Children(child)) yield return descendant;
         }
     }
-    private static double Contrast(Windows.UI.Color a, Windows.UI.Color b)
+    internal static double Contrast(Windows.UI.Color a, Windows.UI.Color b)
     {
         double L(Windows.UI.Color c)
         {

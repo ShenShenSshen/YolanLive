@@ -31,6 +31,35 @@ internal static class RandomBrowseChecks
         try
         {
             await DatabaseHelper.InitializeDatabase();
+            await Test("Popular and smaller streams use positive scores, ties and platform filters", async () =>
+            {
+                var site = new FixtureSite { SiteName = "Chosen", GameRooms = new[] { "one","two","three" } };
+                var other = new FixtureSite { SiteName = "Other" };
+                MainVM.Sites = new() { new() { LiveSite = site, Name = site.SiteName }, new() { LiveSite = other, Name = other.SiteName } };
+                var all = new[] { 0,1,2,5,7,9,9 }.Select(n => new LiveRoomItem { Online = n }).ToList();
+                Check(new DiscoveryOptions(DiscoveryOrder.Popular).Select(all).Select(r => r.Online).SequenceEqual(new[] { 9,9 }),
+                    "Popular discovery included unknown or lower scores.");
+                Check(new DiscoveryOptions(DiscoveryOrder.Smaller).Select(all).Select(r => r.Online).SequenceEqual(new[] { 1,2 }),
+                    "Smaller discovery treated missing scores as zero.");
+                var scope = new[] { new LiveGameSource { Site = site, Category = new() { ID = "test" } },
+                    new LiveGameSource { Site = other, Category = new() { ID = "test" } } };
+                var first = await RandomLive.PickPreparedAsync(CancellationToken.None,gameScope: scope,options: new(DiscoveryOrder.Popular,site));
+                Check(first?.Room.RoomID == "three" && other.RequestedPartitions.Count == 0, "Platform or order restriction lost on first pick.");
+                var session = new RandomBrowseSession(first.Room, first, scope, new(DiscoveryOrder.Popular,site));
+                try
+                {
+                    await session.PrefetchNextAsync();
+                    session.IgnoreCurrent();
+                    var second = await session.FindAsync(true,CancellationToken.None);
+                    Check(second?.Room.RoomID == "one" && second.Room.Source == site, "Ignored streamer leaked through prefetch or another room.");
+                    session.Commit(second);
+                    Check(!session.CanGoPrevious && await session.FindAsync(false,CancellationToken.None) == null, "An ignored streamer reappeared in history.");
+                    Check(await session.FindAsync(true,CancellationToken.None) == null && other.DetailCalls == 0, "Exhaustion escaped the chosen platform.");
+                }
+                finally { session.End(); }
+                var retry = await RandomLive.PickPreparedAsync(CancellationToken.None,gameScope: scope,options: new(DiscoveryOrder.Popular,site));
+                Check(retry?.Room.RoomID == "three", "Ignore flag leaked into another session.");
+            });
             await Test("Game scope bypasses the homepage pool and remains fixed across prefetch and history", async () =>
             {
                 var site = new FixtureSite { SiteName = "Scoped platform", GameRooms = new[] { "game-1", "game-2", "game-3" } };
@@ -351,7 +380,7 @@ internal static class RandomBrowseChecks
         }
         catch (Exception error) { return "http_probe=" + error.GetType().Name; }
     }
-    private static async Task SameGamePlaybackAsync(MainWindow window)
+    internal static async Task SameGamePlaybackAsync(MainWindow window)
     {
         var path = await PlayerPerformanceChecks.MediaAsync(Path.Combine(AppPaths.EnsureDirectory(), "random-prefetch-720p.mp4"));
         using var server = new PlayerPerformanceChecks.LocalMediaServer(path);
@@ -383,14 +412,47 @@ internal static class RandomBrowseChecks
             var button = (Button)page.FindName("SameGameButton");
             var list = (ListView)page.FindName("SameGameRooms");
             var view = (MediaPlayerElement)page.FindName("player");
-            await Until(() => view.MediaPlayer?.PlaybackSession.PlaybackState == MediaPlaybackState.Playing &&
-                button.Visibility == Microsoft.UI.Xaml.Visibility.Visible, "Wide playback did not show the same-game entry.");
+            try
+            {
+                await Until(() => view.MediaPlayer?.PlaybackSession.PlaybackState == MediaPlaybackState.Playing &&
+                    button.Visibility == Microsoft.UI.Xaml.Visibility.Visible, "Wide playback did not show the same-game entry.");
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException($"Wide: loaded={page.IsLoaded}, button={button.Visibility}, width={page.ActualWidth}, playback={view.MediaPlayer?.PlaybackSession.PlaybackState}, source={view.MediaPlayer?.Source != null}, requests={site.UrlCalls}", ex);
+            }
             var player = view.MediaPlayer;
             var firstSource = player.Source;
-            button.Flyout.ShowAt(button);
-            await Until(() => list.Items.Count == 1, "The panel included the current room or a different platform.");
+            var watch = Stopwatch.StartNew();
+            void Trace(string stage) => File.AppendAllText(Path.Combine(AppPaths.EnsureDirectory(),"drawer-check.log"),
+                $"{watch.ElapsedMilliseconds} {stage} room={((LiveRoomItem)args.Data).RoomID} playback={player.PlaybackSession.PlaybackState} detail={site.DetailCalls} urls={site.UrlCalls} status={((TextBlock)page.FindName("SameGameStatus")).Text}\n");
+            Trace("ready");
+            void Click(Button target) => ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)
+                new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(target)
+                .GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
+            Click(button);
+            await Until(() => list.Items.Count == 1 && list.ActualWidth > 0, "The panel included the current room or a different platform.");
+            var drawer = page.FindName("RoomDrawer") as Border;
+            Check(drawer?.Visibility == Microsoft.UI.Xaml.Visibility.Visible && drawer.ActualWidth >= 300, "Missing room sidebar at 1280.");
+            Check(page.FindName("PinDrawer") is Microsoft.UI.Xaml.Controls.Primitives.ToggleButton { Visibility: Microsoft.UI.Xaml.Visibility.Visible }, "Wide room sidebar cannot be pinned.");
             Check(player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing && ReferenceEquals(player.Source, firstSource),
                 "Opening the picker interrupted playback.");
+            var pin = (Microsoft.UI.Xaml.Controls.Primitives.ToggleButton)page.FindName("PinDrawer");
+            void Toggle() => ((Microsoft.UI.Xaml.Automation.Provider.IToggleProvider)new Microsoft.UI.Xaml.Automation.Peers.ToggleButtonAutomationPeer(pin)
+                .GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Toggle)).Toggle();
+            var originalWidth = view.ActualWidth;
+            Toggle();
+            await Task.Delay(120);
+            Trace($"pin={pin.IsChecked} before={originalWidth} now={view.ActualWidth} margin={view.Margin.Right} panel={drawer.ActualWidth}");
+            await Until(() => view.ActualWidth + drawer.ActualWidth <= originalWidth, "Pinned drawer covers video.");
+            Check(((Grid)page.FindName("VideoSurface")).ActualWidth == originalWidth, "Pinning changed window dimensions.");
+            window.SetWindowMode(Microsoft.UI.Windowing.AppWindowPresenterKind.FullScreen);
+            await Until(() => drawer.RequestedTheme == Microsoft.UI.Xaml.ElementTheme.Dark && pin.Visibility == Microsoft.UI.Xaml.Visibility.Collapsed &&
+                view.Margin.Right == 0, "Fullscreen drawer did not switch to a dark overlay.");
+            window.SetWindowMode(Microsoft.UI.Windowing.AppWindowPresenterKind.Default);
+            await Until(() => pin.Visibility == Microsoft.UI.Xaml.Visibility.Visible && view.Margin.Right > 0, "Pin lost on restore.");
+            Toggle();
+            await Until(() => view.Margin.Right == 0, "Unpin did not restore video width.");
             await page.SelectSameGameRoomAsync(excluded);
             Check(other.DetailCalls == 0, "A room outside the platform scope started a request.");
 
@@ -399,12 +461,14 @@ internal static class RandomBrowseChecks
             Check(ReferenceEquals(player.Source, firstSource) && ReferenceEquals(args.Data, current),
                 "An unplayable candidate replaced the active source.");
 
+            Trace("failed-url");
             var held = new TaskCompletionSource<List<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
             site.PendingUrls = held.Task;
             var switching = page.SelectSameGameRoomAsync(next);
             Check(!switching.IsCompleted && ReferenceEquals(player.Source, firstSource), "The player stopped while waiting for the candidate.");
             held.SetResult(new() { server.Url });
             await switching;
+            Trace("switched");
             await Until(() => ReferenceEquals(args.Data, next) && player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing,
                 "The selected same-game room did not start.");
             Check(ReferenceEquals(window.Root.Content, page) && ReferenceEquals(view.MediaPlayer, player) &&
@@ -413,9 +477,51 @@ internal static class RandomBrowseChecks
             window.ApplyWindowSize("960×540");
             var compact = (MenuFlyoutItem)page.FindName("MiniSameGame");
             var overflow = (MenuFlyoutItem)page.FindName("OverflowSameGame");
-            await Until(() => button.Visibility == Microsoft.UI.Xaml.Visibility.Collapsed &&
-                (compact.Visibility == Microsoft.UI.Xaml.Visibility.Visible || overflow.Visibility == Microsoft.UI.Xaml.Visibility.Visible),
-                "The narrow toolbar lost the same-game entry.");
+            await Until(() => button.Visibility == Microsoft.UI.Xaml.Visibility.Visible && button.Width <= 44 &&
+                overflow.Visibility == Microsoft.UI.Xaml.Visibility.Collapsed && compact.Visibility == Microsoft.UI.Xaml.Visibility.Collapsed,
+                "At 960 the player should keep a dedicated compact same-game button.");
+            var undo = page.FindName("UndoSwitch") as Button;
+            Check(undo?.Visibility == Microsoft.UI.Xaml.Visibility.Visible, "Switch did not offer an immediate return.");
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(undo)
+                .GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
+            await Until(() => ReferenceEquals(args.Data,current) && player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing,
+                "Returning to the last live room failed.");
+            Check(ReferenceEquals(view.MediaPlayer,player) && ReferenceEquals(window.Root.Content,page), "Undo replaced the current player.");
+            Trace("returned");
+            Check(WatchLater.Add(excluded) && !WatchLater.Add(excluded) && WatchLater.Add(next, scope) && WatchLater.Items.Count == 2, "Queue did not deduplicate within each platform.");
+            Click(button);
+            await Until(() => drawer.Visibility == Microsoft.UI.Xaml.Visibility.Visible && drawer.ActualWidth <= 328, "Narrow layout did not reopen as a floating panel");
+            Click((Button)page.FindName("LaterTab"));
+            await Until(() => list.Items.Count == 2, "Watch list did not show both platforms.");
+            await page.SelectLaterRoomAsync(excluded);
+            await Until(() => ReferenceEquals(args.Data,excluded) && player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing, "Queued switch failed.");
+            Check(args.GameScope == null && ReferenceEquals(view.MediaPlayer, player), "Queued rooms inherited a different game.");
+            Click(undo);
+            await Until(() => ReferenceEquals(args.Data,current) && player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing, "Queued room undo failed.");
+            Check(ReferenceEquals(args.GameScope,scope), "Undo did not restore the original filtered game.");
+            WatchLater.Remove(next);
+            Check(WatchLater.Items.Count == 1 && WatchLater.Find(excluded) != null, "Removing one room also removed the second platform.");
+            WatchLater.Clear();
+            window.SetWindowMode(Microsoft.UI.Windowing.AppWindowPresenterKind.CompactOverlay);
+            await Until(() => compact.Visibility == Microsoft.UI.Xaml.Visibility.Visible, "Mini mode lacked a room menu.");
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new Microsoft.UI.Xaml.Automation.Peers.MenuFlyoutItemAutomationPeer(compact)
+                .GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
+            await Until(() => drawer.Visibility == Microsoft.UI.Xaml.Visibility.Visible && drawer.ActualWidth <= 307 && list.ActualHeight >= 60, "Mini room list was clipped.");
+            window.SetWindowMode(Microsoft.UI.Windowing.AppWindowPresenterKind.Default);
+            window.Root.Content = null;
+            await Task.Delay(150);
+            // Simulate a local or pre-resolved URL completing before the frame is attached.
+            var host = new Frame();
+            host.Navigate(typeof(Views.LiveRoomPage), new Models.PageArgs { Site = site, Data = current, GameScope = scope });
+            var delayed = (Views.LiveRoomPage)host.Content;
+            await Task.Delay(350);
+            window.Root.Content = host;
+            var delayedVideo = (MediaPlayerElement)delayed.FindName("player");
+            await Until(() => delayedVideo.MediaPlayer?.PlaybackSession.PlaybackState == MediaPlaybackState.Playing,
+                "A pre-resolved stream was lost when the video page joined the window after navigation.");
+            File.AppendAllText(Path.Combine(AppPaths.EnsureDirectory(),"drawer-check.log"),"PASS delayed attachment starts playback\n");
+            File.WriteAllText(Path.Combine(AppPaths.EnsureDirectory(), "return-check.log"), "PASS 1280 sidebar, dock, full screen, mini, 960 overlay, scope, failure, switch, queued cross-platform switch and undo with one playing player");
+            Environment.ExitCode = 0;
         }
         finally { window.Root.Content = null; await Task.Delay(150); }
     }
@@ -425,6 +531,7 @@ internal static class RandomBrowseChecks
     {
         internal int DetailCalls, QualityCalls, UrlCalls;
         internal string SiteName = "哔哩哔哩直播";
+        internal string QualityLabel = "fixture";
         string ILiveSite.Name => SiteName;
         internal string[] GameRooms = Array.Empty<string>();
         internal bool FailGameRooms;
@@ -446,7 +553,7 @@ internal static class RandomBrowseChecks
             RequestedPartitions.Add(category.ID);
             if (category.ID != "0" && FailGameRooms) throw new InvalidOperationException("Isolated partition failure");
             var ids = category.ID == "0" ? new[] { "next-room" } : GameRooms;
-            return Task.FromResult(new LiveCategoryResult { Rooms = ids.Select(id => new LiveRoomItem { RoomID = id, IsLive = true }).ToList() });
+            return Task.FromResult(new LiveCategoryResult { Rooms = ids.Select((id,i) => new LiveRoomItem { RoomID = id, IsLive = true, Online = i+1, UserName = id is "two" or "three" ? "shared" : id }).ToList() });
         }
         public new async Task<LiveRoomDetail> GetRoomDetail(object roomId, CancellationToken cancellationToken)
         {
@@ -468,7 +575,7 @@ internal static class RandomBrowseChecks
                 NextQualityStarted.TrySetResult();
                 await ReleaseQuality.Task;
             }
-            return new List<LivePlayQuality> { new() { Quality = "fixture" } };
+            return new List<LivePlayQuality> { new() { Quality = QualityLabel } };
         }
         public new Task<List<string>> GetPlayUrls(LiveRoomDetail detail, LivePlayQuality quality, CancellationToken cancellationToken)
         { UrlCalls++; UrlStarted.TrySetResult(); return PendingUrls ?? Task.FromResult(new List<string> { StreamUrl }); }

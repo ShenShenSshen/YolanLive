@@ -31,7 +31,7 @@ public sealed class Douyu : ILiveSite
     public async Task<LiveCategoryResult> GetCategoryRooms(LiveSubCategory category, int page, CancellationToken cancellationToken)
     {
         var data = PlatformHttp.Json(await Request(category.ID == "0" ? "https://www.douyu.com/japi/weblist/apinc/allpage/6/" + page : "https://www.douyu.com/gapi/rkc/directory/mixList/2_" + PlatformHttp.Room(category.ID) + "/" + page, cancellationToken: cancellationToken))["data"];
-        return new LiveCategoryResult { HasMore = page < (int?)data["pgcnt"], Rooms = data["rl"].Where(r => (int?)r["type"] == 1 && (category.ID != "0" || new[] { "1", "15", "9", "22" }.Contains((string)r["cid1"]))).Select(r => new LiveRoomItem { RoomID = (string)r["rid"], Title = (string)r["rn"], UserName = (string)r["nn"], Cover = (string)r["rs16"], Online = PlatformHttp.Hot(r["ol"]), IsLive = true }).ToList() };
+        return new LiveCategoryResult { HasMore = page < (int?)data["pgcnt"], Rooms = data["rl"].Where(r => (int?)r["type"] == 1 && (category.ID != "0" || new[] { "1", "15", "9", "22" }.Contains((string)r["cid1"]))).Select(r => new LiveRoomItem { RoomID = (string)r["rid"], Title = (string)r["rn"], UserName = (string)r["nn"], UserAvatar = (string)r["av"], Cover = (string)r["rs16"], Online = PlatformHttp.Hot(r["ol"]), IsLive = true }).ToList() };
     }
     public Task<LiveCategoryResult> GetRecommendRooms(int page = 1) => GetRecommendRooms(page, CancellationToken.None);
     public Task<LiveCategoryResult> GetRecommendRooms(int page, CancellationToken cancellationToken) => GetCategoryRooms(new LiveSubCategory { ID = "0", ParentID = "1" }, page, cancellationToken: cancellationToken);

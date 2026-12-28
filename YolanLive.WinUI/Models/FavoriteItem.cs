@@ -20,6 +20,16 @@ namespace YolanLive.WinUI.Models
         public string SiteName { get => siteName; set { if (siteName == value) return; siteName = value; DoPropertyChanged(nameof(SiteName)); } }
 
 
+        [Newtonsoft.Json.JsonIgnore]
+        public bool AlertEnabled => Helper.LiveAlerts.Enabled(ID);
+        [Newtonsoft.Json.JsonIgnore]
+        public string AlertHint => AlertEnabled ? "关闭开播提醒" : "开启应用内开播提醒";
+        internal void RefreshAlert()
+        {
+            DoPropertyChanged(nameof(AlertEnabled));
+            DoPropertyChanged(nameof(AlertHint));
+        }
+
         private bool? confirmedLiveStatus;
         // Runtime status only; the saved Favorite table and import/export format stay unchanged.
         public bool? ConfirmedLiveStatus

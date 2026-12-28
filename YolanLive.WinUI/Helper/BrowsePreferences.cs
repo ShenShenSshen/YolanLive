@@ -32,7 +32,7 @@ internal static class BrowsePreferences
         groups.FirstOrDefault(g => g.ID == Read(GroupKey(site), "")) ?? groups.FirstOrDefault();
 
     private static string SourceKey(LiveSubCategory source) => source.ParentID + ":" + source.ID;
-    private static string GameKey(IEnumerable<LiveSubCategory> sources) => string.Join("|", sources.Select(SourceKey).Distinct().OrderBy(k => k, StringComparer.Ordinal));
+    internal static string GameKey(IEnumerable<LiveSubCategory> sources) => string.Join("|", sources.Select(SourceKey).Distinct().OrderBy(k => k, StringComparer.Ordinal));
     internal static List<PinnedGame> ReadPins(Site site) => Read(PinsKey(site), new List<PinnedGame>())
         .Where(p => p != null && !string.IsNullOrWhiteSpace(p.Name) && p.Sources?.Count > 0 &&
             p.Sources.All(s => s != null && !string.IsNullOrWhiteSpace(s.ID) && !string.IsNullOrWhiteSpace(s.ParentID)))

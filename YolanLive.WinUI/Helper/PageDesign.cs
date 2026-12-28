@@ -20,11 +20,9 @@ public static class PageDesign
     private static void OnSearchChanged(DependencyObject value, DependencyPropertyChangedEventArgs change)
     {
         if (value is not AutoSuggestBox search) return;
-        search.QuerySubmitted -= SearchSubmitted;
-        if ((bool)change.NewValue) search.QuerySubmitted += SearchSubmitted;
+        BrowseSearch.Detach(search);
+        if ((bool)change.NewValue) BrowseSearch.Setup(search);
     }
-    private static async void SearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
-        => await SubmitSearchAsync(sender, args.QueryText);
 
     internal static Task SubmitSearchAsync(DependencyObject source, string query)
         => GetShell(source)?.SubmitSearchAsync(query) ?? Task.CompletedTask;
@@ -48,21 +46,24 @@ public static class PageDesign
             return;
         }
         var shell = GetShell(button);
+        var local = shell?.ActivePage is Views.FavoritePage or Views.HistoryPage;
+        var header = shell?.ActivePage?.FindName("HeaderSearch") as AutoSuggestBox;
         if (button.Flyout == null)
         {
             var input = new AutoSuggestBox { Width = 280, PlaceholderText = "全平台搜索或粘贴链接", QueryIcon = new SymbolIcon(Symbol.Find), Style = (Style)App.Current.Resources["BrowseSearchStyle"] };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(input, "全平台搜索或直播链接");
-            input.QuerySubmitted += async (_, submitted) =>
+            input.Tag = button;
+            if (local && header != null)
             {
-                button.Flyout.Hide();
-                var owner = GetShell(button);
-                if (owner != null) { owner.GlobalSearchText = submitted.QueryText; await owner.SubmitSearchAsync(submitted.QueryText); }
-            };
+                input.PlaceholderText = header.PlaceholderText;
+                input.TextChanged += (_, _) => { if (input.Text != header.Text) header.Text = input.Text; };
+            }
+            BrowseSearch.Setup(input);
             var flyout = new Flyout { Content = input, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
             flyout.Opened += (_, _) => input.Focus(FocusState.Programmatic);
             button.Flyout = flyout;
         }
-        ((AutoSuggestBox)((Flyout)button.Flyout).Content).Text = shell?.GlobalSearchText ?? "";
+        ((AutoSuggestBox)((Flyout)button.Flyout).Content).Text = local ? header?.Text ?? "" : shell?.GlobalSearchText ?? "";
         button.Flyout.ShowAt(button);
     }
     public static readonly DependencyProperty InsetsProperty = DependencyProperty.RegisterAttached(
@@ -92,7 +93,7 @@ public static class PageDesign
         }
         return false;
     }
-    private static MainPage GetShell(DependencyObject child)
+    internal static MainPage GetShell(DependencyObject child)
     {
         for (var current = child; current != null; current = VisualTreeHelper.GetParent(current))
             if (current is MainPage shell) return shell;
@@ -140,7 +141,7 @@ public static class PageDesign
             if (compactSearch != null) compactSearch.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
             if (root.FindName("PageTitle") is TextBlock title) title.MaxWidth = show ? 112 : Math.Max(32, innerWidth - actionWidth - 36 - 3 * plainHeader.ColumnSpacing);
             if (root.IsLoaded && plainShell?.ActivePage == GetPage(root))
-                plainShell.SetHeaderSearch(plainSearch, compactSearch, plainShell.ActivePage is Views.CategoryPage);
+                plainShell.SetHeaderSearch(plainSearch, compactSearch, plainShell.ActivePage is Views.CategoryPage or Views.HistoryPage or Views.FavoritePage);
             return;
         }
     }
@@ -198,7 +199,7 @@ public static class PageDesign
         // Keep native header/search stable while page content enters.
         foreach (var child in root.Children)
             if (child is FrameworkElement content && Grid.GetRow(content) > 0)
-                InteractionMotion.Reveal(content, 160);
+                InteractionMotion.Reveal(content, 150);
     }
     private static void Unloaded(object sender, RoutedEventArgs args)
     {

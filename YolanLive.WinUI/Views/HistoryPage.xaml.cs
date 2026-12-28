@@ -40,6 +40,30 @@ namespace YolanLive.WinUI.Views
             historyVM.LoadData();
         }
 
+        private async void ViewingReport_Click(object sender, RoutedEventArgs args)
+        {
+            var rows = ViewingClock.Report();
+            var panel = new StackPanel { Spacing = 8, MinWidth = 230 };
+            void Line(string label, string style) => panel.Children.Add(new TextBlock
+            {
+                Style = (Style)App.Current.Resources[style], Text = label, TextWrapping = TextWrapping.Wrap
+            });
+            void Group(string title, IEnumerable<IGrouping<string, ViewingTotal>> groups)
+            {
+                var sorted = groups.Select(g => (g.Key, Total: g.Sum(v => v.Milliseconds)))
+                    .OrderByDescending(v => v.Total).Take(5).ToList();
+                if (sorted.Count == 0) return;
+                Line(title, "SectionTitleStyle");
+                foreach (var entry in sorted) Line($"{entry.Key}    {ViewingClock.Format(entry.Total)}", "BodyTextStyle");
+            }
+            Line("累计观看   " + ViewingClock.Format(rows.Sum(v => v.Milliseconds)), "SectionTitleStyle");
+            Group("直播平台", rows.GroupBy(v => v.Site));
+            Group("常看游戏", rows.Where(v => v.Game.Length > 0).GroupBy(v => v.Game));
+            Line("仅统计本版实际播放的时间。能识别游戏时才计入常看游戏，删除历史会移除对应统计。", "SecondaryTextStyle");
+            await new ContentDialog { XamlRoot = XamlRoot, Title = "观看统计", CloseButtonText = "关闭",
+                Content = new ScrollViewer { Content = panel, MaxHeight = Math.Max(120, XamlRoot.Size.Height - 220) } }.ShowAsync();
+        }
+
         private void ls_ItemClick(object sender, ItemClickEventArgs e)
         {
             if (e.ClickedItem is not HistoryItem item) return;

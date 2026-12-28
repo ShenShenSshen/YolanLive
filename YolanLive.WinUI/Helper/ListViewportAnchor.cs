@@ -52,7 +52,10 @@ internal sealed class ListViewportAnchor(ListViewBase view)
                 var y = card?.TransformToVisual(view).TransformPoint(new Windows.Foundation.Point()).Y;
                 if (scroll != null) scroll.ChangeView(null, retained ? Math.Max(0, y.HasValue ? scroll.VerticalOffset + y.Value - anchorY : offset) : 0, null, true);
                 var focus = FocusManager.GetFocusedElement(view.XamlRoot);
-                if (keyboardFocus && (focus == null || ReferenceEquals(focus, focusedElement) || ReferenceEquals(focus, view)) && focusedItem != null)
+                // WinUI may move focus to the title bar when a grouped item is recycled.
+                // Do not take focus back from an editor or another user-selected control.
+                var displaced = focus is TitleBar && focusedItem != null && !ReferenceEquals(view.ContainerFromItem(focusedItem), focusedElement);
+                if (keyboardFocus && (focus == null || displaced || ReferenceEquals(focus, focusedElement) || ReferenceEquals(focus, view)) && focusedItem != null)
                     (view.ContainerFromItem(focusedItem) as Control)?.Focus(FocusState.Keyboard);
             });
         });

@@ -75,8 +75,21 @@ namespace YolanLive.WinUI
             navigationView.AutoSuggestBox = null;
             Loaded += (_, _) => { MessageCenter.UpdatePanelDisplayModeEvent -= MessageCenter_UpdatePanelDisplayModeEvent; MessageCenter.UpdatePanelDisplayModeEvent += MessageCenter_UpdatePanelDisplayModeEvent; };
             this.KeyDown += MainPage_KeyDown;
+            var find = new KeyboardAccelerator { Key = Windows.System.VirtualKey.K, Modifiers = Windows.System.VirtualKeyModifiers.Control };
+            find.Invoked += (_, e) =>
+            {
+                if (headerSearch == null) return;
+                e.Handled = true;
+                if (compactSearch?.Visibility == Visibility.Visible) PageDesign.OpenSearch(compactSearch);
+                else headerSearch.Focus(FocusState.Keyboard);
+            };
+            KeyboardAccelerators.Add(find);
             SetPaneMode();
             Loaded += MainPage_CheckUpdateOnStartup;
+            RandomLiveItem.ContextFlyout = CreateDiscoveryMenu();
+            DiscoverButton.Flyout = CreateDiscoveryMenu();
+            Loaded += (_,_) => { WatchLater.Changed -= RefreshWatchCount; WatchLater.Changed += RefreshWatchCount; RefreshWatchCount(); };
+            Unloaded += (_,_) => WatchLater.Changed -= RefreshWatchCount;
             Unloaded += (_, _) => { SetHeaderSearch(null); randomLiveOperation?.Cancel(); MessageCenter.UpdatePanelDisplayModeEvent -= MessageCenter_UpdatePanelDisplayModeEvent; };
         }
 
@@ -107,6 +120,7 @@ namespace YolanLive.WinUI
                 LogHelper.Log("启动更新提示未显示", LogType.ERROR, ex);
             }
         }
+
         private void MainPage_KeyDown(object sender, KeyRoutedEventArgs e)
         {
             if (e.Key == Windows.System.VirtualKey.GamepadMenu)
@@ -161,7 +175,7 @@ namespace YolanLive.WinUI
         private void NavigationView_SelectionChanged(Microsoft.UI.Xaml.Controls.NavigationView sender, Microsoft.UI.Xaml.Controls.NavigationViewSelectionChangedEventArgs args)
         {
             var item = args.SelectedItem as Microsoft.UI.Xaml.Controls.NavigationViewItem;
-            if (item == null || item == RandomLiveItem) return;
+            if (item == null || item == RandomLiveItem || item == WatchLaterItem) return;
             if (item.Tag.ToString() == "设置" || item.Tag.ToString() == "Settings")
             {
                 item.Tag = "SettingsPage";
@@ -172,22 +186,39 @@ namespace YolanLive.WinUI
 
         }
 
-        private async void NavigationView_ItemInvoked(Microsoft.UI.Xaml.Controls.NavigationView sender, Microsoft.UI.Xaml.Controls.NavigationViewItemInvokedEventArgs args)
+        private void NavigationView_ItemInvoked(Microsoft.UI.Xaml.Controls.NavigationView sender, Microsoft.UI.Xaml.Controls.NavigationViewItemInvokedEventArgs args)
         {
-            if (args.InvokedItemContainer != RandomLiveItem || randomLiveOperation != null) return;
+            if (args.InvokedItemContainer == WatchLaterItem) { ShowWatchList(); return; }
+            if (args.InvokedItemContainer == RandomLiveItem && !DiscoverButton.Flyout.IsOpen) _ = BeginDiscoveryAsync();
+        }
+
+        private async Task BeginDiscoveryAsync(DiscoveryOptions options = null, bool usePins = false, LiveGameCategory game = null)
+        {
+            if (randomLiveOperation != null || !IsLoaded) return;
             var operation = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(60));
             randomLiveOperation = operation;
             RandomLiveItem.IsEnabled = false;
-            RandomLiveItem.Content = "正在挑选…";
+            RandomText.Text = "挑选中";
             try
             {
-                var selected = await RandomLive.PickPreparedAsync(operation.Token);
+                IReadOnlyList<LiveGameSource> partitions = game?.Sources;
+                if (usePins)
+                {
+                    partitions = await LocalGames.PinnedAsync(operation.Token);
+                    if (partitions.Count == 0)
+                    {
+                        Utils.ShowMessageToast("没有可用的常看游戏，请先在分类页固定游戏或稍后重试");
+                        return;
+                    }
+                }
+                var selected = await RandomLive.PickPreparedAsync(operation.Token, gameScope: partitions, options: options);
                 var room = selected?.Room;
                 if (!IsLoaded || operation.IsCancellationRequested) return;
                 if (room == null) Utils.ShowMessageToast("暂未找到已开播的游戏直播，请稍后再试");
-                else MessageCenter.OpenLiveRoom(room.Source, room, new RandomBrowseSession(room, selected));
+                else MessageCenter.OpenLiveRoom(room.Source, room, new RandomBrowseSession(room, selected, partitions, options),
+                    game == null ? null : new GamePlaybackScope(game.Name, "全部平台", partitions, new[] { room }));
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException) { if (IsLoaded && randomLiveOperation == operation) Utils.ShowMessageToast("挑选超时，请稍后再试"); }
             catch (Exception ex)
             {
                 if (IsLoaded) Utils.ShowMessageToast(ex.Message);
@@ -195,7 +226,7 @@ namespace YolanLive.WinUI
             finally
             {
                 randomLiveOperation = null;
-                RandomLiveItem.Content = "随便逛逛";
+                RandomText.Text = "随便逛逛";
                 RandomLiveItem.IsEnabled = true;
                 operation.Dispose();
             }
@@ -215,6 +246,7 @@ namespace YolanLive.WinUI
             }
             if (!await ParseUrl(query))
             {
+                BrowseSearch.Remember(query);
                 this.Frame.Navigate(typeof(SearchPage), query);
             }
         }

@@ -13,6 +13,9 @@ internal sealed class RandomBrowseSession
 {
     private readonly List<LiveRoomItem> rooms;
     private readonly IReadOnlyList<LiveGameSource> gameScope;
+    private readonly DiscoveryOptions options;
+    private readonly HashSet<int> ignored = new();
+    private readonly HashSet<(string,string)> skipped = new();
     private readonly object prefetchGate = new();
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource prefetchOperation;
@@ -20,13 +23,24 @@ internal sealed class RandomBrowseSession
     private RandomRoomSelection initialSelection;
     private int position;
     internal bool Ended { get; private set; }
-    internal bool CanGoPrevious => !Ended && position > 0;
+    internal bool CanGoPrevious => !Ended && Enumerable.Range(0,position).Any(i => !ignored.Contains(i));
 
-    internal RandomBrowseSession(LiveRoomItem first, RandomRoomSelection prepared = null, IReadOnlyList<LiveGameSource> gameScope = null)
+    internal void IgnoreCurrent()
+    {
+        if (Ended) return;
+        CancelPrefetch();
+        var current = rooms[position];
+        if (!string.IsNullOrWhiteSpace(current.UserName)) skipped.Add((current.Source.Name,current.UserName));
+        for (int i = 0; i < rooms.Count; i++)
+            if (i == position || skipped.Contains((rooms[i].Source.Name,rooms[i].UserName))) ignored.Add(i);
+    }
+
+    internal RandomBrowseSession(LiveRoomItem first, RandomRoomSelection prepared = null, IReadOnlyList<LiveGameSource> gameScope = null, DiscoveryOptions options = null)
     {
         rooms = new() { first };
         initialSelection = prepared;
         this.gameScope = gameScope?.ToArray();
+        this.options = options;
     }
 
     internal RandomRoomSelection TakeInitialSelection()
@@ -48,7 +62,7 @@ internal sealed class RandomBrowseSession
     }
     private async Task<RandomRoomSelection> PrepareNextAsync(CancellationTokenSource operation, HashSet<string> excluded)
     {
-        try { return await RandomLive.PickPreparedAsync(operation.Token, excluded, gameScope); }
+        try { return await RandomLive.PickPreparedAsync(operation.Token, excluded, gameScope, options, skipped.ToHashSet()); }
         catch (OperationCanceledException) when (operation.IsCancellationRequested) { return null; }
         catch (Exception ex)
         {
@@ -88,6 +102,7 @@ internal sealed class RandomBrowseSession
             for (var index = position + step; index >= 0 && index < rooms.Count; index += step)
             {
                 token.ThrowIfCancellationRequested();
+                if (ignored.Contains(index)) continue;
                 var room = rooms[index];
                 RandomRoomSelection selected;
                 try
@@ -112,7 +127,7 @@ internal sealed class RandomBrowseSession
                 timeout.CancelAfter(TimeSpan.FromSeconds(10));
                 next = await RandomLive.PrepareAsync(next.Room, timeout.Token);
             }
-            next ??= await RandomLive.PickPreparedAsync(token, rooms.Select(r => r.Source.Name + ":" + r.RoomID).ToHashSet(), gameScope);
+            next ??= await RandomLive.PickPreparedAsync(token, rooms.Select(r => r.Source.Name + ":" + r.RoomID).ToHashSet(), gameScope, options, skipped.ToHashSet());
             token.ThrowIfCancellationRequested();
             return next == null ? null : new RandomRoomChoice(next.Room, rooms.Count, true, next);
         }

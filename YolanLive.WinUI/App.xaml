@@ -69,25 +69,41 @@
                     <Border CornerRadius="10">
                         <Grid>
                             <Image Stretch="UniformToFill" perf:DecodedImage.Url="{Binding Cover}"/>
-                            <Grid x:Name="RoomHover" Opacity="0" Background="#30000000" IsHitTestVisible="False"><FontIcon FontFamily="{StaticResource SegoeFluent}" Glyph="&#xE768;" FontSize="28" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
+                            <Button x:Name="QuickLater" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8,8,52,8" Padding="0" Width="36" Height="36"
+                                CornerRadius="18" Foreground="White" Background="#A0121930" BorderThickness="0" Opacity="0" IsHitTestVisible="False"
+                                AutomationProperties.Name="加入待看"><FontIcon FontFamily="{StaticResource SegoeFluent}" FontSize="17" Glyph="&#xE710;"/></Button>
+                            <Button x:Name="QuickFollow" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" Padding="0" Width="36" Height="36"
+                                CornerRadius="18" Foreground="White" Background="#A0121930" BorderThickness="0" Opacity="0" IsHitTestVisible="False"
+                                AutomationProperties.Name="快捷关注"><FontIcon FontFamily="{StaticResource SegoeFluent}" FontSize="17" Glyph="&#xEB51;"/></Button>
+                            <Grid x:Name="RoomHover" Opacity="0" Background="#17FFFFFF" IsHitTestVisible="False"><FontIcon FontFamily="{StaticResource SegoeFluent}" Glyph="&#xE768;" FontSize="28" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
                             <Grid Padding="8" VerticalAlignment="Bottom">
                                 <Grid.Background><LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Offset="0" Color="#00000000"/><GradientStop Offset="1" Color="#99000000"/></LinearGradientBrush></Grid.Background>
                                 <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <FontIcon FontFamily="{StaticResource SegoeFluent}" FontSize="14" Glyph="&#xE814;" Foreground="White" VerticalAlignment="Center"/>
+                                    <FontIcon FontFamily="{StaticResource SegoeFluent}" FontSize="14" Glyph="&#xE814;"  Foreground="White" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding Online, Converter={StaticResource numberToStringConvert}}" FontFamily="{StaticResource LatinNumberFontFamily}" Style="{StaticResource SecondaryTextStyle}" Foreground="White"/>
                                 </StackPanel>
+                                <Border Background="#9C121A2D" Padding="7,1" HorizontalAlignment="Right" CornerRadius="6"
+                                    Visibility="{Binding Converter={StaticResource searchBadgeConvert}, ConverterParameter=PlatformVisibility}">
+                                    <TextBlock Style="{StaticResource SecondaryTextStyle}" Foreground="White" FontSize="12" Text="{Binding Converter={StaticResource searchBadgeConvert}, ConverterParameter=Platform}"/>
+                                </Border>
                             </Grid>
                         </Grid>
                     </Border>
-                    <StackPanel Grid.Row="1" Margin="0,8,0,10" Spacing="4">
+                    <StackPanel Grid.Row="1" Margin="0,6,0,8" Spacing="3">
                         <TextBlock Text="{Binding Title}" Style="{StaticResource BodyTextStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Title}"/>
                         <Grid ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <TextBlock Text="{Binding UserName}" Style="{StaticResource SecondaryTextStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding UserName}"/>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="{Binding Converter={StaticResource searchBadgeConvert}, ConverterParameter=Status}" Visibility="{Binding Converter={StaticResource searchBadgeConvert}, ConverterParameter=StatusVisibility}"/>
-                                <Border CornerRadius="4" Padding="4,0" Background="{ThemeResource AppHoverBrush}" Visibility="{Binding Converter={StaticResource searchBadgeConvert}, ConverterParameter=PlatformVisibility}">
-                                    <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="{Binding Converter={StaticResource searchBadgeConvert}, ConverterParameter=Platform}"/>
+                            <Grid ColumnSpacing="6">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                <Border Width="20" Height="20" CornerRadius="10" Background="{ThemeResource AppSelectionBrush}">
+                                    <Grid><FontIcon FontFamily="{StaticResource SegoeFluent}" FontSize="12" Glyph="&#xE77B;" Foreground="{ThemeResource AppAccentBrush}"/>
+                                    <Image Stretch="UniformToFill" perf:DecodedImage.Url="{Binding UserAvatar}"/></Grid>
                                 </Border>
+                                <TextBlock Grid.Column="1" Text="{Binding UserName}" Style="{StaticResource SecondaryTextStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding UserName}"/>
+                            </Grid>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding GameLabel}" MaxWidth="108" TextTrimming="CharacterEllipsis" Style="{StaticResource SecondaryTextStyle}"/>
+                                <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="{Binding Converter={StaticResource searchBadgeConvert}, ConverterParameter=Status}" Visibility="{Binding Converter={StaticResource searchBadgeConvert}, ConverterParameter=StatusVisibility}"/>
+
                             </StackPanel>
                         </Grid>
                     </StackPanel>

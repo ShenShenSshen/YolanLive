@@ -16,17 +16,22 @@ public sealed partial class RecomendPage : Page
     private int shortcutGeneration;
     private CancellationTokenSource recentRequest;
     private CancellationTokenSource pinArtworkRequest;
-    private LiveRoomItem recentRoom;
+    private sealed record ResumeItem(LiveRoomItem Room, string Title, string Cover, string Meta);
+    private readonly System.Collections.Generic.List<ResumeItem> recents = new(3);
+    private bool headerCompact;
+    private int currentRecent;
     public RecomendPage()
     {
         InitializeComponent(); NavigationCacheMode = NavigationCacheMode.Enabled;
+        RoomsGrid.CompactHeaderChanged += value => { headerCompact = value; UpdateQuickBrowse(); };
         PlatformPicker.ItemsSource = MainVM.Sites;
         PlatformPicker.SelectedItem = MainVM.BrowseSite;
         Loaded += async (_, _) =>
         {
             RefreshPinnedGames();
             _ = RefreshRecentAsync();
-            if (PlatformPicker.SelectedItem != MainVM.BrowseSite) PlatformPicker.SelectedItem = MainVM.BrowseSite;
+            if (recomendVM.Discover) { recomendVM.Reset(); await recomendVM.LoadAsync(); }
+            else if (PlatformPicker.SelectedItem != MainVM.BrowseSite) PlatformPicker.SelectedItem = MainVM.BrowseSite;
             else if (!recomendVM.HasLoaded) await recomendVM.LoadAsync();
             else await recomendVM.HideStoppedAsync();
 
@@ -34,14 +39,32 @@ public sealed partial class RecomendPage : Page
         Unloaded += (_, _) => { shortcutGeneration++; recentRequest?.Cancel(); pinArtworkRequest?.Cancel(); recomendVM.CancelPending(); };
         _ = new PageStatusRefresh(this, () => recomendVM.HasLoaded ? recomendVM.HideStoppedAsync() : recomendVM.LoadAsync(), recomendVM.CancelPending);
     }
+    private async void Discovery_Click(object sender, RoutedEventArgs e)
+    {
+        if (recomendVM.Discover) return;
+        recomendVM.Discover = true;
+        PlatformPicker.SelectedIndex = -1;
+        Discovery.Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AppSelectionBrush"];
+        Discovery.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AppAccentBrush"];
+        PinsTitle.Text = MainVM.BrowseSite.Label + "常看游戏";
+        RoomsGrid.ResetScroll();
+        recomendVM.Reset();
+        await recomendVM.LoadAsync();
+    }
+
     private async void PlatformPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded) return;
         if (PlatformPicker.SelectedItem is not Site site) return;
         PlatformTabAnimation.Play(PlatformPicker, e);
+        recomendVM.Discover = false;
+        Discovery.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        Discovery.ClearValue(Control.ForegroundProperty);
+        PinsTitle.Text = "常看游戏";
         MainVM.BrowseSite = site;
         shortcutGeneration++;
         RefreshPinnedGames();
+        RoomsGrid.ResetScroll();
         recomendVM.Reset();
         await recomendVM.LoadAsync();
     }
@@ -50,50 +73,84 @@ public sealed partial class RecomendPage : Page
 
     private void UpdateQuickBrowse()
     {
-        var hasRecent = ResumeButton.Visibility == Visibility.Visible;
-        var hasPins = PinnedGamesSection.Visibility == Visibility.Visible;
-        QuickBrowse.Visibility = hasRecent || hasPins ? Visibility.Visible : Visibility.Collapsed;
-        var sideBySide = hasRecent && hasPins && QuickBrowse.ActualWidth >= 620;
-        QuickBrowse.ColumnSpacing = sideBySide ? 20 : 0;
-        PinsColumn.Width = sideBySide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-        Grid.SetColumn(PinnedGamesSection, sideBySide ? 1 : 0);
-        Grid.SetRow(PinnedGamesSection, hasRecent && !sideBySide ? 1 : 0);
+        var n = recents.Count;
+        bool hasPins = PinnedGamesSection.Visibility == Visibility.Visible;
+        QuickBrowse.Visibility = !headerCompact && (n > 0 || hasPins) ? Visibility.Visible : Visibility.Collapsed;
+        ResumeButton.Visibility = ResumeStrip.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+        int count = Math.Min(n, RoomsGrid.ActualWidth >= 890 ? 3 : RoomsGrid.ActualWidth >= 670 ? 2 : 1);
+        NextColumn.Width = new GridLength(count > 1 ? 1 : 0, GridUnitType.Star);
+        LastColumn.Width = new GridLength(count > 2 ? 1 : 0, GridUnitType.Star);
+        CycleRecent.Visibility = count < n ? Visibility.Visible : Visibility.Collapsed;
+        NextRecent.Visibility = count >= 2 ? Visibility.Visible : Visibility.Collapsed;
+        LastRecent.Visibility = count >= 3 ? Visibility.Visible : Visibility.Collapsed;
+        NextRecent.Content = count >= 2 ? recents[(currentRecent + 1) % n] : null;
+        LastRecent.Content = count >= 3 ? recents[(currentRecent + 2) % n] : null;
+        if (n == 0) { ResumeButton.Tag = null; DecodedImage.SetUrl(RecentCover, null); return; }
+        var first = recents[currentRecent];
+        ResumeButton.Tag = first;
+        RecentTitle.Text = first.Title;
+        RecentMeta.Text = first.Meta;
+        DecodedImage.SetUrl(RecentCover, first.Cover);
+        AutomationProperties.SetName(ResumeButton, "接着看：" + first.Title);
+    }
+
+    private void CycleRecent_Click(object sender, RoutedEventArgs e)
+    {
+        if (recents.Count == 0) return;
+        currentRecent = (currentRecent + 1) % recents.Count;
+        UpdateQuickBrowse();
     }
 
     private async Task RefreshRecentAsync()
     {
         recentRequest?.Cancel();
-        using var request = recentRequest = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-        ResumeButton.Visibility = Visibility.Collapsed;
+        using var request = recentRequest = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        currentRecent = 0;
+        recents.Clear();
         UpdateQuickBrowse();
         try
         {
-            var item = (await DatabaseHelper.GetHistory(1)).FirstOrDefault();
-            var site = MainVM.Sites.FirstOrDefault(candidate => candidate.Name == item?.SiteName);
-            if (site == null || request.IsCancellationRequested || string.IsNullOrWhiteSpace(item.RoomID)) return;
-            var room = await site.LiveSite.GetRoomDetail(item.RoomID, request.Token).WaitAsync(request.Token);
-            if (request.IsCancellationRequested || room?.Status != true || room.IsRecord) return;
-
-            recentRoom = new LiveRoomItem { RoomID = item.RoomID, Source = site.LiveSite };
-            RecentTitle.Text = string.IsNullOrWhiteSpace(room.Title) ? item.UserName : room.Title;
-            RecentMeta.Text = "直播中　" + site.Label + " / " + (room.UserName ?? item.UserName);
-            DecodedImage.SetUrl(RecentCover, string.IsNullOrWhiteSpace(room.Cover) ? (room.UserAvatar ?? item.Photo) : room.Cover);
-            AutomationProperties.SetName(ResumeButton, "接着看：" + RecentTitle.Text);
-            ResumeButton.Visibility = Visibility.Visible;
-            UpdateQuickBrowse();
+            var items = await DatabaseHelper.GetHistory(8);
+            foreach (var batch in items.DistinctBy(i => (i.SiteName, i.RoomID)).Chunk(2))
+            {
+                request.Token.ThrowIfCancellationRequested();
+                var found = await Task.WhenAll(batch.Select(i => CheckRecentAsync(i, request.Token)));
+                if (request.IsCancellationRequested || !IsLoaded || request != recentRequest) return;
+                recents.AddRange(found.Where(r => r != null).Take(3 - recents.Count));
+                UpdateQuickBrowse();
+                if (recents.Count == 3) break;
+            }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception error) { LogHelper.Log("接着看状态读取失败", LogType.DEBUG, error); }
         finally { if (recentRequest == request) recentRequest = null; }
     }
 
-    private async void ResumeRefresh_Click(object sender, RoutedEventArgs args) => await RefreshRecentAsync();
-
-    private void ResumeButton_Click(object sender, RoutedEventArgs args)
+    private static async Task<ResumeItem> CheckRecentAsync(Models.HistoryItem item, CancellationToken token)
     {
-        if (recentRoom != null) MessageCenter.OpenLiveRoom(recentRoom.Source, recentRoom);
+        var site = MainVM.Sites.FirstOrDefault(candidate => candidate.Name == item.SiteName);
+        if (site == null || string.IsNullOrWhiteSpace(item.RoomID)) return null;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(3));
+        try
+        {
+            var room = await site.LiveSite.GetRoomDetail(item.RoomID, timeout.Token).WaitAsync(timeout.Token);
+            if (room?.Status != true || room.IsRecord) return null;
+            var title = string.IsNullOrWhiteSpace(room.Title) ? item.UserName : room.Title;
+            var cover = string.IsNullOrWhiteSpace(room.Cover) ? room.UserAvatar ?? item.Photo : room.Cover;
+            var data = new LiveRoomItem { RoomID = item.RoomID, Source = site.LiveSite, Title = title, UserName = room.UserName ?? item.UserName, Cover = cover, IsLive = true };
+            return new(data, title, cover, site.Label + " · " + data.UserName);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception error) { LogHelper.Log("跳过未确认开播的房间", LogType.DEBUG, error); return null; }
     }
 
+    private async void ResumeRefresh_Click(object sender, RoutedEventArgs args) => await RefreshRecentAsync();
+    private void ResumeButton_Click(object sender, RoutedEventArgs args)
+    {
+        var button = (Button)sender;
+        if ((button.Tag ?? button.Content) is ResumeItem item) MessageCenter.OpenLiveRoom(item.Room.Source, item.Room);
+    }
 
     private async Task LoadPinnedArtworkAsync(Site site, System.Collections.Generic.List<PinnedGame> pins)
     {

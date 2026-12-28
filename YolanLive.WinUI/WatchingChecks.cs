@@ -55,6 +55,19 @@ internal static class WatchingChecks
         Check(toolbar.Visibility == Visibility.Collapsed, "Closed fullscreen popup left the toolbar visible after inactivity.");
         Note("PASS fullscreen toolbar hides with no live popup, including after a stale opening notification");
 
+        // The host and the presenter can both notify the page about the same full-screen transition.
+        window.SetWindowMode(AppWindowPresenterKind.FullScreen);
+        await Task.Delay(200);
+        Check(toolbar.Visibility == Visibility.Collapsed, "A repeated fullscreen notification woke the idle toolbar.");
+        Note("PASS reapplying fullscreen leaves idle controls hidden");
+        Invoke("ToolbarPopupClosed");
+        await Task.Delay(200);
+        Check(toolbar.Visibility == Visibility.Collapsed, "A delayed menu close woke the idle toolbar.");
+        Invoke("ToolbarPopupOpened");
+        await Task.Delay(200);
+        Check(toolbar.Visibility == Visibility.Collapsed, "A stale popup opening woke the idle toolbar.");
+        Note("PASS stale menu callbacks cannot wake idle controls");
+
         var point = new Windows.Foundation.Point(100, 100);
         Invoke("RevealToolbarForPointer", point);
         await Task.Delay(250);
@@ -69,10 +82,50 @@ internal static class WatchingChecks
         Check(toolbar.Visibility == Visibility.Visible, "A new pointer position did not restore the toolbar.");
         Note("PASS pointer movement restores the toolbar, and repeated coordinates do not reopen it");
 
+        // Exercise the real timer as well as deterministic ticks. Keep the original 200ms check on the final tick.
+        var timer = (DispatcherTimer)type.GetField("controlTimer", methods).GetValue(page);
+        var deadline = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int ticks = 0;
+        void OnTick(object sender, object e)
+        {
+            if (++ticks == 6) deadline.TrySetResult();
+        }
+        timer.Tick += OnTick;
+        try
+        {
+            await deadline.Task.WaitAsync(TimeSpan.FromSeconds(8));
+            await Task.Delay(200);
+            Check(toolbar.Visibility == Visibility.Collapsed, "Six actual idle ticks did not hide the toolbar.");
+            Note("PASS six native timer ticks hide the toolbar without synthetic activity");
+        }
+        finally { timer.Tick -= OnTick; }
+
         window.SetWindowMode(AppWindowPresenterKind.Default);
         await Task.Delay(250);
         Check(toolbar.Visibility == Visibility.Visible, "Exiting fullscreen did not restore the docked toolbar.");
         Note("PASS ordinary playback keeps its docked toolbar before and after fullscreen");
+
+        if (!Environment.GetCommandLineArgs().Contains("--repeat-toolbar")) return;
+        // Repeat the same entry/exit sequence and focused button as the original intermittent failure.
+        for (int pass = 0; pass < 18; pass++)
+        {
+            void DoubleTap() => Invoke("Grid_DoubleTapped", null, null);
+            DoubleTap(); DoubleTap(); Invoke("ShowControl", true); DoubleTap();
+            await Task.Delay(300);
+            Check(window.AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen &&
+                toolbar.Visibility == Visibility.Visible, $"Pass {pass}: failed to enter fullscreen with visible controls.");
+            ((Button)page.FindName("BottomBtnAddFavorite")).Focus(FocusState.Programmatic);
+            type.GetField("showControlsFlag", methods).SetValue(page, 5);
+            Invoke("ControlTimer_Tick", null, null);
+            if (pass % 3 == 1) window.SetWindowMode(AppWindowPresenterKind.FullScreen);
+            if (pass % 3 == 2) Invoke("ToolbarPopupClosed");
+            await Task.Delay(200);
+            Check(toolbar.Visibility == Visibility.Collapsed, $"Pass {pass}: idle controls remained visible.");
+            DoubleTap();
+            await Task.Delay(195);
+            Check(toolbar.Visibility == Visibility.Visible, $"Pass {pass}: docked toolbar did not return.");
+            Note($"PASS cycle {pass+1} with {new[] { "normal idle", "repeated presenter", "delayed close" }[pass % 3]}");
+        }
     }
 
     internal static async Task RunControlsAsync()

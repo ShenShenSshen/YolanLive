@@ -33,7 +33,7 @@ public sealed class Huya : ILiveSite
     public async Task<LiveCategoryResult> GetCategoryRooms(LiveSubCategory category, int page, CancellationToken cancellationToken)
     {
         var data = Json(await Request("https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&tagAll=0&gameId=" + PlatformHttp.Room(category.ID) + "&page=" + page, cancellationToken: cancellationToken))["data"];
-        return new LiveCategoryResult { HasMore = (int?)data["page"] < (int?)data["totalPage"], Rooms = data["datas"].Where(r => category.ID != "0" || new[] { "1", "2", "3" }.Contains((string)r["bussType"])).Select(r => new LiveRoomItem { RoomID = (string)r["profileRoom"], Title = (string)r["introduction"] ?? (string)r["roomName"], Cover = (string)r["screenshot"], UserName = (string)r["nick"], Online = PlatformHttp.Hot(r["totalCount"]), IsLive = true }).ToList() };
+        return new LiveCategoryResult { HasMore = (int?)data["page"] < (int?)data["totalPage"], Rooms = data["datas"].Where(r => category.ID != "0" || new[] { "1", "2", "3" }.Contains((string)r["bussType"])).Select(r => new LiveRoomItem { RoomID = (string)r["profileRoom"], Title = (string)r["introduction"] ?? (string)r["roomName"], Cover = (string)r["screenshot"], UserName = (string)r["nick"], UserAvatar = (string)r["avatar180"], Online = PlatformHttp.Hot(r["totalCount"]), IsLive = true }).ToList() };
     }
     public Task<LiveCategoryResult> GetRecommendRooms(int page = 1) => GetRecommendRooms(page, CancellationToken.None);
     public Task<LiveCategoryResult> GetRecommendRooms(int page, CancellationToken cancellationToken) => GetCategoryRooms(new LiveSubCategory { ID = "0", ParentID = "1" }, page, cancellationToken: cancellationToken);

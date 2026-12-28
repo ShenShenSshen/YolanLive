@@ -14,6 +14,8 @@ internal sealed class SearchRoomItem : LiveRoomItem
         Title = room.Title;
         Cover = room.Cover;
         UserName = room.UserName;
+        UserAvatar = room.UserAvatar;
+        GameLabel = room.GameLabel;
         Online = room.Online;
         IsLive = room.IsLive;
     }

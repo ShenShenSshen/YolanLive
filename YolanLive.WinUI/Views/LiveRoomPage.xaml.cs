@@ -63,9 +63,12 @@ namespace YolanLive.WinUI.Views
         private MainWindow playbackWindow;
         private AppWindow playbackAppWindow;
         private bool closingWindow;
+        private bool initialRoomPending;
         private readonly PlaybackRecovery recovery = new();
         private int playGeneration;
-        private bool switchingLine;
+        private CancellationTokenSource sleepTimer;
+        private DateTime sleepUntil;
+        private readonly ViewingClock viewing = new();
         private bool showingRequestStage;
         private DateTime healthySince;
         private bool floatingToolbar;
@@ -73,7 +76,7 @@ namespace YolanLive.WinUI.Views
         private Point? lastFullscreenPointer;
         private bool IsToolbarPopupOpen => PlayBtnVolume.Flyout.IsOpen || PlayBtnBrightness.Flyout.IsOpen ||
             PlayerMoreMenu.IsOpen || MiniMoreMenu.IsOpen || DisplayModeMenu.IsOpen || WindowSizeMenu.IsOpen ||
-            SameGameFlyout.IsOpen || PlayQuality.IsDropDownOpen || PlayLine.IsDropDownOpen;
+            sameGameOpen || PlayQuality.IsDropDownOpen || PlayLine.IsDropDownOpen;
         private bool toolbarHiding;
         private int toolbarFadeGeneration;
         private Microsoft.UI.Xaml.Media.Animation.Storyboard toolbarFade;
@@ -88,17 +91,17 @@ namespace YolanLive.WinUI.Views
         {
             this.InitializeComponent();
             control.SizeChanged += (_, _) => UpdateToolbarDensity();
-            PlayBtnVolume.Flyout.Opening += (_, _) => ToolbarPopupOpened();
+            PlayBtnVolume.Flyout.Opened += (_, _) => ToolbarPopupOpened();
             PlayBtnVolume.Flyout.Closed += (_, _) => ToolbarPopupClosed();
-            PlayBtnBrightness.Flyout.Opening += (_, _) => ToolbarPopupOpened();
+            PlayBtnBrightness.Flyout.Opened += (_, _) => ToolbarPopupOpened();
             PlayBtnBrightness.Flyout.Closed += (_, _) => ToolbarPopupClosed();
-            PlayerMoreMenu.Opening += (_, _) => ToolbarPopupOpened();
+            PlayerMoreMenu.Opened += (_, _) => ToolbarPopupOpened();
             PlayerMoreMenu.Closed += (_, _) => ToolbarPopupClosed();
-            MiniMoreMenu.Opening += (_, _) => ToolbarPopupOpened();
+            MiniMoreMenu.Opened += (_, _) => ToolbarPopupOpened();
             MiniMoreMenu.Closed += (_, _) => ToolbarPopupClosed();
-            DisplayModeMenu.Opening += (_, _) => ToolbarPopupOpened();
+            DisplayModeMenu.Opened += (_, _) => ToolbarPopupOpened();
             DisplayModeMenu.Closed += (_, _) => ToolbarPopupClosed();
-            WindowSizeMenu.Opening += (_, _) => ToolbarPopupOpened();
+            WindowSizeMenu.Opened += (_, _) => ToolbarPopupOpened();
             WindowSizeMenu.Closed += (_, _) => ToolbarPopupClosed();
             PlayQuality.Items.VectorChanged += (_, _) => PlayQuality.IsEnabled = PlayQuality.Items.Count > 0;
             PlayLine.Items.VectorChanged += (_, _) => PlayLine.IsEnabled = PlayLine.Items.Count > 0;
@@ -112,6 +115,7 @@ namespace YolanLive.WinUI.Views
 
             KeyDown += Page_KeyDown;
           
+            liveRoomVM.PlaybackProblem += ShowPlaybackProblem;
             liveRoomVM.ChangedPlayUrl += LiveRoomVM_ChangedPlayUrl;
             liveRoomVM.PropertyChanged += RoomLoadingStageChanged;
             controlTimer = new DispatcherTimer() { Interval = TimeSpan.FromSeconds(1) };
@@ -140,9 +144,12 @@ namespace YolanLive.WinUI.Views
                 playbackWindow.VideoDragCompleted += PlaybackWindow_VideoDragCompleted;
                 playbackWindow.VideoDoubleClicked += PlaybackWindow_VideoDoubleClicked;
                 playbackWindow.VideoPointerMoved += PlaybackWindow_VideoPointerMoved;
-                playbackWindow.SetPlaybackViewport(player);
+                WatchLater.Changed += WatchListChanged;
+                // A pinned drawer divides the existing viewport. Only the outer surface defines window bounds.
+                playbackWindow.SetPlaybackViewport(VideoSurface);
                 playbackWindow.SetVideoDragExclusion(PlaybackFailure);
                 UpdateWindowModeUI();
+                StartInitialRoom();
                 if (SettingHelper.GetValue(SettingHelper.NEW_WINDOW_LIVEROOM, false))
                 {
                     TitleBar.Visibility = Visibility.Visible;
@@ -153,6 +160,7 @@ namespace YolanLive.WinUI.Views
         }
         private void LiveRoomPage_Unloaded(object sender, RoutedEventArgs e)
         {
+            WatchLater.Changed -= WatchListChanged;
             SettingHelper.Flush();
             closingWindow = true;
             StopPlay(false);
@@ -162,6 +170,7 @@ namespace YolanLive.WinUI.Views
             toolbarFade = null;
             EndRandomBrowse();
             EndSameGameBrowse();
+            viewing.End();
             recovery.Cancel();
             playGeneration++;
             liveRoomVM.CancelPendingPlayback();
@@ -199,6 +208,8 @@ namespace YolanLive.WinUI.Views
             mediaPlayer.MediaEnded -= MediaPlayer_MediaEnded;
             mediaPlayer.MediaFailed -= MediaPlayer_MediaFailed;
             player.SetMediaPlayer(null); mediaPlayer.Dispose(); mediaPlayer = null;
+            CancelSleep();
+            liveRoomVM.PlaybackProblem -= ShowPlaybackProblem;
             liveRoomVM.ChangedPlayUrl -= LiveRoomVM_ChangedPlayUrl;
             liveRoomVM.PropertyChanged -= RoomLoadingStageChanged;
         }
@@ -285,7 +296,7 @@ namespace YolanLive.WinUI.Views
         #region 播放器事件
         private async void MediaPlayer_MediaEnded(MediaPlayer sender, object args)
         {
-            DispatcherQueue.TryEnqueue(PlayError);
+            QueuePlaybackFailure();
         }
 
         private async void PlaybackSession_BufferingEnded(MediaPlaybackSession sender, object args)
@@ -319,11 +330,7 @@ namespace YolanLive.WinUI.Views
 
         private async void MediaPlayer_MediaFailed(MediaPlayer sender, MediaPlayerFailedEventArgs args)
         {
-            this.DispatcherQueue.TryEnqueue(() =>
-            {
-
-                PlayError();
-            });
+            QueuePlaybackFailure();
 
         }
 
@@ -343,6 +350,9 @@ namespace YolanLive.WinUI.Views
             this.DispatcherQueue.TryEnqueue(() =>
             {
                 if (!IsLoaded || closingWindow || mediaPlayer?.Source == null || showingRequestStage) return;
+                if (sender.PlaybackState == MediaPlaybackState.Playing)
+                    viewing.Begin(liveRoomVM.RoomID, liveRoomVM.SiteName, pageArgs?.GameScope?.GameName);
+                else viewing.End();
                 switch (sender.PlaybackState)
                 {
                     case MediaPlaybackState.None:
@@ -356,6 +366,11 @@ namespace YolanLive.WinUI.Views
                         if (!showingRequestStage) PlayerLoadText.Text = "正在缓冲直播…";
                         break;
                     case MediaPlaybackState.Playing:
+                        if (pageArgs?.Data is LiveRoomItem playing && !ReferenceEquals(playing, lastRecordedRoom))
+                        {
+                            lastRecordedRoom = playing;
+                            LocalGames.Played(playing, pageArgs.GameScope);
+                        }
                         healthySince = DateTime.UtcNow;
                         PlayerLoading.Visibility = Visibility.Collapsed;
                         PlayBtnPlay.Visibility = Visibility.Collapsed;
@@ -383,6 +398,7 @@ namespace YolanLive.WinUI.Views
         {
             if (!IsLoaded || XamlRoot == null) return;
             var elent = FocusManager.GetFocusedElement(XamlRoot);
+            if (sameGameOpen && args.Key != Windows.System.VirtualKey.Escape && (elent is ListViewItem || elent is ListView)) return;
             if (elent is TextBox || elent is AutoSuggestBox)
             {
                 args.Handled = false;
@@ -390,6 +406,16 @@ namespace YolanLive.WinUI.Views
             }
             if (args.Key == Windows.System.VirtualKey.Space && !ReferenceEquals(elent, BtnFoucs) && (elent is ButtonBase || elent is Slider || elent is ComboBox)) return;
 
+            if (HasShortcutModifier()) return;
+            var action = PlayerKeys.Resolve(args.Key);
+            if (action.HasValue)
+            {
+                if (elent is Slider or ComboBox or ListViewItem or MenuFlyoutItemBase ||
+                    Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot).Any(p => p.IsOpen && p.IsLightDismissEnabled)) return;
+                args.Handled = true;
+                if (!args.KeyStatus.WasKeyDown) await RunShortcutAsync(action.Value);
+                return;
+            }
             args.Handled = true;
             switch (args.Key)
             {
@@ -436,7 +462,8 @@ namespace YolanLive.WinUI.Views
                     ToolTip.Visibility = Visibility.Collapsed;
                     break;
                 case Windows.System.VirtualKey.Escape:
-                    if (isMini) MiniWidnows(false);
+                    if (sameGameOpen) CloseRoomDrawer();
+                    else if (isMini) MiniWidnows(false);
                     else if ((playbackWindow ?? App.GetWindowFor(this))?.AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen) SetFullScreen(false);
                     else if (isFullWindow) SetFullWindow(false);
 
@@ -452,12 +479,8 @@ namespace YolanLive.WinUI.Views
                     SetFullWindow(PlayBtnFullWindow.Visibility == Visibility.Visible);
                     break;
                 case Windows.System.VirtualKey.F11:
-                case Windows.System.VirtualKey.F:
                 case Windows.System.VirtualKey.Enter:
                     SetFullScreen(PlayBtnFullScreen.Visibility == Visibility.Visible);
-                    break;
-                case Windows.System.VirtualKey.F10:
-                    await CaptureVideo();
                     break;
                 case Windows.System.VirtualKey.GamepadA:
                     ShowControl(control.Visibility == Visibility.Collapsed);
@@ -486,21 +509,26 @@ namespace YolanLive.WinUI.Views
 
                     break;
                 default:
+                    args.Handled = false;
                     break;
             }
         }
 
         private void LiveRoomVM_ChangedPlayUrl(object sender, string e)
         {
-            if (!switchingLine) recovery.Reset();
-            else recovery.Cancel();
+            recovery.Reset();
             _ = SetPlayer(e);
         }
         private void RoomLoadingStageChanged(object sender, System.ComponentModel.PropertyChangedEventArgs args)
         {
+            if (args.PropertyName == nameof(LiveRoomVM.IsFavorite) && liveRoomVM.IsFavorite && !liveRoomVM.Loading && !closingWindow)
+                DispatcherQueue.TryEnqueue(() => { if (IsLoaded && BottomBtnRemoveFavorite.Content is FontIcon icon) InteractionMotion.Pulse(icon); });
             if (args.PropertyName != nameof(LiveRoomVM.LoadingStage) || closingWindow) return;
             if (!string.IsNullOrEmpty(liveRoomVM.LoadingStage))
             {
+                recovery.Reset();
+                playGeneration++;
+                PlaybackFailure.Visibility = Visibility.Collapsed;
                 showingRequestStage = true;
                 PlayerLoadText.Text = liveRoomVM.LoadingStage;
                 PlayerLoading.Visibility = Visibility.Visible;
@@ -511,8 +539,10 @@ namespace YolanLive.WinUI.Views
                 PlayerLoading.Visibility = Visibility.Collapsed;
             }
         }
-        private async Task<bool> SetPlayer(string url, bool recovering = false)
+        private async Task<bool> SetPlayer(string url, bool recovering = false, CancellationToken token = default)
         {
+            sleepExpired = false;
+            viewing.End();
             var generation = ++playGeneration;
             try
             {
@@ -534,7 +564,7 @@ namespace YolanLive.WinUI.Views
                 try
                 {
                     var source = await OpenMediaSourceAsync(url, liveRoomVM.SiteName);
-                    if (generation != playGeneration || closingWindow || !IsLoaded) { source.Dispose(); return false; }
+                    if (token.IsCancellationRequested || generation != playGeneration || closingWindow || !IsLoaded) { source.Dispose(); return false; }
                     interopMSS = source;
                 }
                 catch (Exception ex)
@@ -587,51 +617,50 @@ namespace YolanLive.WinUI.Views
             return await FFmpegMediaSource.CreateFromUriAsync(url, config);
         }
 
+        private void QueuePlaybackFailure()
+        {
+            var generation = playGeneration;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (generation == playGeneration && mediaPlayer?.Source != null && !showingRequestStage) PlayError();
+            });
+        }
+
         private async void PlayError()
         {
-            if (!IsLoaded || closingWindow || recovery.IsRunning || liveRoomVM.CurrentLine == null)
-            {
-                return;
-            }
-            // 当前线路播放失败，尝试下一个线路
-            var index = liveRoomVM.Lines.IndexOf(liveRoomVM.CurrentLine);
+            if (!IsLoaded || closingWindow || recovery.IsRunning || liveRoomVM.CurrentLine == null) return;
             healthySince = default;
-            if (index >= 0 && index < liveRoomVM.Lines.Count - 1)
-            {
-                switchingLine = true;
-                try { liveRoomVM.CurrentLine = liveRoomVM.Lines[index + 1]; }
-                finally { switchingLine = false; }
-                return;
-            }
+            viewing.End();
+            SetKeepAwake(false);
             var outcome = await recovery.RunAsync(async cancellation =>
             {
-                var url = await liveRoomVM.RefreshStreamAsync(cancellation);
+                var line = liveRoomVM.CurrentLine;
+                if (recovery.Attempts == 2)
+                {
+                    line = liveRoomVM.Lines?.FirstOrDefault(item => item.Url != line?.Url);
+                    if (line != null) liveRoomVM.SelectRecoveryLine(line);
+                }
+                string url = recovery.Attempts == 3 || line == null
+                    ? await liveRoomVM.RefreshStreamAsync(cancellation) : line.Url;
                 if (url == null) return RecoveryOutcome.Stopped;
-                return await SetPlayer(url, true) ? RecoveryOutcome.Recovered : RecoveryOutcome.Failed;
+                cancellation.ThrowIfCancellationRequested();
+                return await SetPlayer(url, true, cancellation) ? RecoveryOutcome.Recovered : RecoveryOutcome.Failed;
             }, attempt =>
             {
                 PlayerLoading.Visibility = Visibility.Visible;
-                PlayerLoadText.Text = "正在恢复直播（" + attempt + "/3）";
+                var action = attempt == 1 ? "正在重试当前线路" : attempt == 2 && liveRoomVM.Lines?.Count > 1
+                    ? "正在尝试同画质备用线路" : "正在更新播放地址";
+                PlayerLoadText.Text = $"{action}（{attempt}/3）";
             });
-            if (!IsLoaded || closingWindow || outcome == RecoveryOutcome.Cancelled) return;
-            if (outcome == RecoveryOutcome.Stopped)
-            {
-                playGeneration++;
-                mediaPlayer.Pause();
-                mediaPlayer.Source = null;
-                liveRoomVM.Living = false;
-                SetKeepAwake(false);
-                interopMSS?.Dispose();
-                interopMSS = null;
-                PlayerLoading.Visibility = Visibility.Collapsed;
-            }
-            else if (outcome == RecoveryOutcome.Failed)
-            {
-                SetKeepAwake(false);
-                PlayerLoading.Visibility = Visibility.Collapsed;
-                PlaybackFailure.Visibility = Visibility.Visible;
-                PlaybackFailureText.Text = recovery.LastError != null ? RequestErrorMessage.Report(recovery.LastError, liveRoomVM.SiteName) : "自动恢复未成功，请手动重试，或在设置中调整解码器。";
-            }
+            if (!IsLoaded || closingWindow || outcome is RecoveryOutcome.Cancelled or RecoveryOutcome.Recovered) return;
+            StopPlay(false);
+            ShowPlaybackProblem(outcome == RecoveryOutcome.Stopped ? "主播已结束直播" :
+                recovery.LastError switch
+                {
+                    QualityUnavailableException => "原画质已不可用，请在底栏选择其他画质",
+                    null => "当前线路暂时不可用，请选择其他线路或重试",
+                    var error => RequestErrorMessage.Report(error, liveRoomVM.SiteName)
+                });
         }
 
         private void StopPlay(bool resetWindowMode = true)
@@ -700,8 +729,10 @@ namespace YolanLive.WinUI.Views
 
         protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
         {
+            initialRoomPending = false;
             EndRandomBrowse();
             EndSameGameBrowse();
+            CancelSleep();
             StopPlay();
 
             KeyDown -= Page_KeyDown;
@@ -725,11 +756,21 @@ namespace YolanLive.WinUI.Views
                 liveRoomVM.SiteName = siteInfo.Name;
 
                 var data = pageArgs.Data as LiveRoomItem;
+                data.Source ??= pageArgs.Site;
                 MessageCenter.ChangeTitle("", pageArgs.Site);
 
-                liveRoomVM.LoadData(pageArgs.Site, data.RoomID, randomSession?.TakeInitialSelection());
-
+                initialRoomPending = true;
+                StartInitialRoom();
             }
+        }
+
+        // Frame.Navigate may run before Loaded. A fast source must not be discarded by
+        // SetPlayer's unload guard before this page has ever joined the window.
+        private void StartInitialRoom()
+        {
+            if (!initialRoomPending || !IsLoaded || closingWindow || pageArgs?.Data is not LiveRoomItem room) return;
+            initialRoomPending = false;
+            liveRoomVM.LoadData(pageArgs.Site, room.RoomID, randomSession?.TakeInitialSelection());
         }
 
         private void EndRandomBrowse()
@@ -741,8 +782,11 @@ namespace YolanLive.WinUI.Views
 
         private void UpdateRandomBrowseControls()
         {
+            if (sameGameOpen) UpdateSameGamePanel();
             var active = randomSession != null && !randomSession.Ended;
             var busy = randomSwitchOperation != null || sameGameSwitch != null;
+            MiniIgnore.Visibility = OverflowIgnore.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+            MiniIgnore.IsEnabled = OverflowIgnore.IsEnabled = active && !busy;
             foreach (var button in new[] { RandomPrevious })
             {
                 button.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
@@ -754,6 +798,13 @@ namespace YolanLive.WinUI.Views
                 button.IsEnabled = active && !busy;
             }
             UpdateToolbarDensity();
+        }
+
+        private void Ignore_Click(object sender, RoutedEventArgs e)
+        {
+            if (randomSession is not { Ended: false } || randomSwitchOperation != null || sameGameSwitch != null) return;
+            randomSession.IgnoreCurrent();
+            RandomBrowse_Click(RandomNext,e);
         }
 
         private async void RandomBrowse_Click(object sender, RoutedEventArgs e)
@@ -776,13 +827,16 @@ namespace YolanLive.WinUI.Views
                     return;
                 }
                 StopPlay(false);
+                sleepExpired = false;
                 roomChanged = true;
                 recovery.Reset();
                 healthySince = default;
                 PlaybackFailure.Visibility = Visibility.Collapsed;
+                DismissUndo();
                 pageArgs.Site = choice.Room.Source;
                 pageArgs.Data = choice.Room;
                 session.Commit(choice);
+                if (sameGameOpen) PopulateSameGameRooms();
                 var site = MainVM.Sites.First(s => s.LiveSite == choice.Room.Source);
                 liveRoomVM.SiteLogo = site.Logo;
                 liveRoomVM.SiteName = site.Name;
@@ -795,13 +849,12 @@ namespace YolanLive.WinUI.Views
             catch (OperationCanceledException)
             {
                 if (roomChanged) liveRoomVM.CancelPendingPlayback();
-                if (IsLoaded && !closingWindow && !session.Ended)
+                if (IsLoaded && !closingWindow && !session.Ended && !sleepExpired)
                 {
                     if (roomChanged)
                     {
                         PlayerLoading.Visibility = Visibility.Collapsed;
-                        PlaybackFailureText.Text = "房间加载超时，请重新播放或切换其他房间";
-                        PlaybackFailure.Visibility = Visibility.Visible;
+                        ShowPlaybackProblem("房间加载超时，请重新播放或切换其他房间");
                     }
                     Utils.ShowMessageToast("切换超时，请稍后再试");
                 }
@@ -870,6 +923,7 @@ namespace YolanLive.WinUI.Views
 
         private void PlayerVolumeChanged(object sender, RangeBaseValueChangedEventArgs args)
         {
+            if (mediaPlayer.IsMuted && !Environment.GetCommandLineArgs().Contains("--smoke-test")) SetMute(false);
             mediaPlayer.Volume = SliderVolume.Value;
             SettingHelper.SetValue(SettingHelper.PLAYER_VOLUME, SliderVolume.Value, defer: true);
         }
@@ -933,13 +987,18 @@ namespace YolanLive.WinUI.Views
         private void ToolbarPopupOpened()
         {
             if (!IsLoaded || closingWindow) return;
+            // A delayed callback does not mean that a flyout is still open.
+            if (screenFullscreen && !IsToolbarPopupOpen) return;
             ShowControl(true);
         }
         private void ToolbarPopupClosed()
         {
             miniPointerLeftAt = null;
+            // Give an already-visible bar time after a menu closes. Never undo a hide in progress.
+            if (screenFullscreen && showControlsFlag < 0) return;
             if (IsLoaded && !closingWindow) ShowControl(true);
         }
+        private LiveRoomItem lastRecordedRoom;
         private void UpdateToolbarDensity()
         {
             var availableWidth = Math.Min(VideoSurface.ActualWidth, control.ActualWidth > 0 ? control.ActualWidth : VideoSurface.ActualWidth);
@@ -955,8 +1014,14 @@ namespace YolanLive.WinUI.Views
             var optionGap = availableWidth >= 1100 ? 16 : 12;
             var middleWidth = availableWidth - 2 * padding - 72 - playWidth - soundWidth - rightWidth;
             var hasSameGame = pageArgs?.GameScope != null;
+            var showPicker = hasSameGame || WatchLater.Items.Count > 0;
+            SameGameLabel.Text = hasSameGame ? "同游戏直播" : "待看";
+            ToolTipService.SetToolTip(SameGameButton, SameGameLabel.Text);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SameGameButton, SameGameLabel.Text);
+            SameGameButton.Width = overflow ? 40 : 122;
+            SameGameLabel.Visibility = overflow ? Visibility.Collapsed : Visibility.Visible;
             var sameGameWidth = SameGameButton.Width + spacing;
-            var showSameGame = hasSameGame && !isMini && !overflow && middleWidth - sameGameWidth >= 256 + optionGap;
+            var showSameGame = showPicker && !isMini && middleWidth - sameGameWidth >= 256 + optionGap;
             if (showSameGame) middleWidth -= sameGameWidth;
             var compact = isMini || middleWidth < 256 + optionGap;
             var optionWidth = Math.Clamp(Math.Min(availableWidth * .16, (middleWidth - optionGap) / 2), 128, 190);
@@ -1006,6 +1071,7 @@ namespace YolanLive.WinUI.Views
         private void NormalWindow_Click(object sender, RoutedEventArgs e) { SetWindowMode(AppWindowPresenterKind.Default); SetFullWindow(false); }
         private void PlayerMoreMenu_Opening(object sender, object e)
         {
+            PopulateSleepMenu(PlayerSleepMenu);
             OverflowFavorite.Text = liveRoomVM.IsFavorite ? "取消关注" : "关注";
             OverflowFavorite.Visibility = OverflowRefresh.Visibility = FavoriteActions.Visibility == Visibility.Collapsed ? Visibility.Visible : Visibility.Collapsed;
             OverflowSeparator.Visibility = OverflowFavorite.Visibility;
@@ -1019,6 +1085,7 @@ namespace YolanLive.WinUI.Views
         }
         private void MiniMoreMenu_Opening(object sender, object e)
         {
+            PopulateSleepMenu(MiniSleepMenu);
             MiniFavoriteItem.Text = liveRoomVM.IsFavorite ? "取消关注" : "关注";
             MiniQualityMenu.Items.Clear();
             foreach (var quality in liveRoomVM.Qualities ?? new List<LivePlayQuality>())
@@ -1080,6 +1147,7 @@ namespace YolanLive.WinUI.Views
         }
         private void VideoSurface_PointerPressed(object sender, PointerRoutedEventArgs e)
         {
+            if (sameGameOpen && !Docked && e.GetCurrentPoint(VideoSurface).Properties.IsLeftButtonPressed) CloseRoomDrawer();
             var point = e.GetCurrentPoint(VideoSurface);
             if (!IsInteractiveSource(e.OriginalSource as DependencyObject) && point.Properties.IsLeftButtonPressed &&
                 !point.Properties.IsRightButtonPressed && !point.Properties.IsMiddleButtonPressed)
@@ -1118,8 +1186,12 @@ namespace YolanLive.WinUI.Views
             ShowControl(false);
         }
 
-        private void Grid_PointerMoved(object sender, PointerRoutedEventArgs e) =>
+        private void Grid_PointerMoved(object sender, PointerRoutedEventArgs e)
+        {
+            // The hit target can change beneath a stationary pointer when the overlay disappears.
+            if (screenFullscreen && e?.IsGenerated == true) return;
             RevealToolbarForPointer(e?.GetCurrentPoint(this).Position);
+        }
 
         private void RevealToolbarForPointer(Point? position)
         {
@@ -1143,6 +1215,7 @@ namespace YolanLive.WinUI.Views
         }
         internal void TogglePause()
         {
+            if (sleepExpired) { BottomBtnRefresh_Click(this, null); return; }
             if (mediaPlayer.Source == null) return;
             if (mediaPlayer.PlaybackSession.PlaybackState == MediaPlaybackState.Paused) mediaPlayer.Play();
             else mediaPlayer.Pause();
@@ -1200,6 +1273,9 @@ namespace YolanLive.WinUI.Views
             var window = playbackWindow ?? App.GetWindowFor(this);
             if (window == null) return;
             var full = window.AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
+            // SetWindowMode and AppWindow.Changed can report the same presenter.
+            // A layout refresh is not user activity and must not restart the idle timer.
+            var alreadyFullscreen = screenFullscreen && full;
             if (screenFullscreen != full) lastFullscreenPointer = null;
             screenFullscreen = full;
             var wasMini = isMini;
@@ -1237,8 +1313,9 @@ namespace YolanLive.WinUI.Views
             {
                 ApplyMiniToolbarLayout();
             }
-            ShowControl(!UsesExternalToolbar || IsToolbarPopupOpen || window.IsPointerInside());
+            if (!alreadyFullscreen) ShowControl(!UsesExternalToolbar || IsToolbarPopupOpen || window.IsPointerInside());
             UpdatePlayerTimers(updateHover: true);
+            if (sameGameOpen) ArrangeRoomDrawer();
             window.RefreshVideoDragRegions(force: true);
         }
         private void BottomBtnExitMiniWindows_Click(object sender, RoutedEventArgs e)
@@ -1255,6 +1332,7 @@ namespace YolanLive.WinUI.Views
 
         private void PlayBtnPlay_Click(object sender, RoutedEventArgs e)
         {
+            if (sleepExpired) { BottomBtnRefresh_Click(sender, e); return; }
             mediaPlayer.Play();
         }
 
@@ -1297,9 +1375,11 @@ namespace YolanLive.WinUI.Views
         private void BottomBtnRefresh_Click(object sender, RoutedEventArgs e)
         {
             sameGameSwitch?.Cancel();
+            sleepExpired = false;
             recovery.Reset();
             PlaybackFailure.Visibility = Visibility.Collapsed;
             if (liveRoomVM.Loading) return;
+            viewing.End();
             if (mediaPlayer != null)
             {
                 mediaPlayer.Pause();
@@ -1316,6 +1396,8 @@ namespace YolanLive.WinUI.Views
 
         private void PlayerGrid_SizeChanged(object sender, SizeChangedEventArgs args)
         {
+            if (sameGameOpen) ArrangeRoomDrawer();
+            if (PlaybackFailure.Visibility == Visibility.Visible) ArrangeRecoveryActions();
             ((Grid)sender).Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, args.NewSize.Width, args.NewSize.Height) };
             UpdateToolbarDensity();
         }

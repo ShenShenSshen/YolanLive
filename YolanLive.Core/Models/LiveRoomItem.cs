@@ -25,6 +25,9 @@ namespace YolanLive.Core.Models
         /// 用户名
         /// </summary>
         public string UserName { get; set; }
+        public string UserAvatar { get; set; }
+        [Newtonsoft.Json.JsonIgnore]
+        public string GameLabel { get; set; }
         /// <summary>
         /// 在线人数/人气
         /// </summary>

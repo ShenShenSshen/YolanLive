@@ -19,32 +19,53 @@
      </Grid>
  </TitleBar>
  <Border BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="0,0,0,1">
- <ListView design:PlatformTabAnimation.Underline="True" x:Name="PlatformPicker" Padding="0" ItemsSource="{x:Bind viewModels:MainVM.Sites}" SelectionChanged="PlatformPicker_SelectionChanged" SelectionMode="Single" IsMultiSelectCheckBoxEnabled="False" HorizontalAlignment="Left" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.VerticalScrollMode="Disabled" ItemContainerStyle="{StaticResource PlatformTabStyle}" AutomationProperties.Name="直播平台">
+ <Grid ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+ <Button x:Name="Discovery" Click="Discovery_Click" Background="Transparent" BorderThickness="0" CornerRadius="9" Height="36" Padding="12,0"
+         Content="为你发现" VerticalAlignment="Top" Margin="0,4,0,0" ToolTipService.ToolTip="按近期观看的游戏推荐，暂无记录时参考固定游戏或当前平台"/>
+ <ListView Grid.Column="1" design:PlatformTabAnimation.Underline="True" x:Name="PlatformPicker" Padding="0" ItemsSource="{x:Bind viewModels:MainVM.Sites}" SelectionChanged="PlatformPicker_SelectionChanged" SelectionMode="Single" IsMultiSelectCheckBoxEnabled="False" HorizontalAlignment="Left" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.VerticalScrollMode="Disabled" ItemContainerStyle="{StaticResource PlatformTabStyle}" AutomationProperties.Name="直播平台">
  <ListView.ItemsPanel><ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" ItemWidth="96" ItemHeight="44"/></ItemsPanelTemplate></ListView.ItemsPanel>
  <ListView.ItemTemplate><DataTemplate><Grid Height="32"><TextBlock Style="{StaticResource NavigationTextStyle}" Text="{Binding Label}" FontSize="{StaticResource BodyTextSize}" Margin="0" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" LineHeight="20" FontFamily="{StaticResource NavigationFontFamily}"/><Border x:Name="PlatformUnderline" Width="56" Height="2" CornerRadius="1" VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="{ThemeResource AppAccentBrush}" Visibility="Collapsed" IsHitTestVisible="False"/></Grid></DataTemplate></ListView.ItemTemplate>
  </ListView>
- </Border>
- <Grid x:Name="QuickBrowse" Visibility="Collapsed" RowSpacing="12" SizeChanged="QuickBrowse_SizeChanged">
-     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="PinsColumn" Width="0"/></Grid.ColumnDefinitions>
-     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-     <Button x:Name="ResumeButton" Visibility="Collapsed" Click="ResumeButton_Click" Padding="8" CornerRadius="12"
+ </Grid></Border>
+  <StackPanel x:Name="QuickBrowse" Visibility="Collapsed" Spacing="10" SizeChanged="QuickBrowse_SizeChanged">
+   <Grid x:Name="ResumeStrip" ColumnSpacing="10">
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition x:Name="NextColumn" Width="0"/><ColumnDefinition x:Name="LastColumn" Width="0"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <Grid.Resources>
+       <DataTemplate x:Key="ExtraRecentTemplate">
+         <Grid ColumnSpacing="10">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+           <Border Width="82" Height="48" CornerRadius="8" Background="{ThemeResource GameArtworkBrush}">
+             <Image Stretch="UniformToFill" design:DecodedImage.Url="{Binding Cover}"/>
+           </Border>
+           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+             <TextBlock Text="{Binding Title}" Style="{StaticResource BodyTextStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Title}"/>
+             <TextBlock Text="{Binding Meta}" Style="{StaticResource SecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
+           </StackPanel>
+         </Grid>
+       </DataTemplate>
+     </Grid.Resources>
+     <Button x:Name="ResumeButton"  Visibility="Collapsed" Click="ResumeButton_Click" Padding="8" CornerRadius="12"
              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" BorderThickness="1"
              BorderBrush="{ThemeResource BrowsingOutlineBrush}" Background="{ThemeResource AppSelectionBrush}">
          <Grid ColumnSpacing="12">
              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-             <Border Width="104" Height="58" CornerRadius="8" Background="{ThemeResource GameArtworkBrush}">
+             <Border Width="82" Height="50" CornerRadius="8" Background="{ThemeResource GameArtworkBrush}">
                  <Grid><SymbolIcon Symbol="Video"/><Image x:Name="RecentCover" Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw"/></Grid>
              </Border>
              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                 <TextBlock Text="接着看" Style="{StaticResource SecondaryTextStyle}" Foreground="{ThemeResource AppSelectionTextBrush}"/>
+                 <TextBlock Text="接着看" Style="{StaticResource SecondaryTextStyle}" Foreground="{ThemeResource AppAccentBrush}"/>
                  <TextBlock x:Name="RecentTitle" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                  <TextBlock x:Name="RecentMeta" Style="{StaticResource SecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
              </StackPanel>
              <SymbolIcon Grid.Column="2" Symbol="Play" Margin="0,0,6,0" Foreground="{ThemeResource AppAccentBrush}"/>
          </Grid>
      </Button>
+     <Button Grid.Column="1" x:Name="NextRecent" Click="ResumeButton_Click" ContentTemplate="{StaticResource ExtraRecentTemplate}" CornerRadius="12" Padding="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch"/>
+     <Button Grid.Column="2" x:Name="LastRecent" Click="ResumeButton_Click" ContentTemplate="{StaticResource ExtraRecentTemplate}" CornerRadius="12" Padding="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch"/>
+     <Button Grid.Column="3" x:Name="CycleRecent" VerticalAlignment="Center" Style="{StaticResource ToolbarIconStyle}" Click="CycleRecent_Click" ToolTipService.ToolTip="下一条接着看" AutomationProperties.Name="下一条接着看"><SymbolIcon Symbol="Next"/></Button>
+   </Grid>
  <StackPanel x:Name="PinnedGamesSection" VerticalAlignment="Center" Visibility="Collapsed" Spacing="4">
- <TextBlock Text="常看游戏" Style="{StaticResource SecondaryTextStyle}"/>
+ <TextBlock x:Name="PinsTitle" Text="常看游戏" Style="{StaticResource SecondaryTextStyle}"/>
  <ListView x:Name="PinnedGamesList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="PinnedGamesList_ItemClick" ContainerContentChanging="PinnedGamesList_ContainerContentChanging" Padding="0" AutomationProperties.Name="常看游戏" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
  <ListView.Resources><CornerRadius x:Key="ListViewItemCornerRadius">8</CornerRadius></ListView.Resources>
  <ListView.ItemsPanel><ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" ItemWidth="126" ItemHeight="34"/></ItemsPanelTemplate></ListView.ItemsPanel>
@@ -52,8 +73,7 @@
  <ListView.ItemTemplate><DataTemplate><Border CornerRadius="8" Padding="8,4" BorderThickness="1" BorderBrush="{ThemeResource BrowsingOutlineBrush}" Background="{ThemeResource LayerFillColorDefaultBrush}" ToolTipService.ToolTip="{Binding Name}"><Grid ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Width="18" Height="18" CornerRadius="4" Background="{ThemeResource GameArtworkBrush}"><Grid><FontIcon Glyph="&#xE7FC;" FontFamily="{StaticResource SegoeFluent}" FontSize="12"/><Image Stretch="Uniform" design:DecodedImage.Url="{Binding Picture}" AutomationProperties.AccessibilityView="Raw"/></Grid></Border><TextBlock Grid.Column="1" Style="{StaticResource SecondaryTextStyle}" Text="{Binding Name}" TextAlignment="Left" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/></Grid></Border></DataTemplate></ListView.ItemTemplate>
  </ListView>
  </StackPanel>
- </Grid>
- <TextBlock Text="正在直播" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold"/>
+ </StackPanel>
  </StackPanel>
  <controls:MyAdaptiveGridView x:Name="RoomsGrid" Grid.Row="2" Padding="0" Margin="-8,0,-8,-8" CanLoadMore="{x:Bind recomendVM.CanLoadMore, Mode=OneWay}" DataLoading="{x:Bind recomendVM.Loading, Mode=OneWay}" DesiredWidth="{StaticResource GridViewDesiredWidth}" IsItemClickEnabled="True" ItemClick="MyAdaptiveGridView_ItemClick" ItemHeight="{StaticResource GridViewItemHeight}" ItemTemplate="{StaticResource RoomItemTemplate}" ItemsSource="{x:Bind recomendVM.Items, Mode=OneWay}" LoadMoreCommand="{x:Bind recomendVM.LoadMoreCommand}" SelectionMode="None">
  <controls:MyAdaptiveGridView.ItemContainerStyle><Style TargetType="GridViewItem" BasedOn="{StaticResource GridViewItemCornerRadiusStyle}">

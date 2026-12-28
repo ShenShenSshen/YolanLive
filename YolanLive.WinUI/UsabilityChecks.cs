@@ -93,6 +93,15 @@ internal static class UsabilityChecks
                 var chrome = new BaseFramePage(); var shell = new MainPage();
                 ((Frame)chrome.FindName("MainFrame")).Content = shell;
                 window.Root.Content = chrome; window.Activate(); await Task.Delay(200);
+                var random = (NavigationViewItem)shell.FindName("RandomLiveItem");
+                var discovery = (MenuFlyout)random.ContextFlyout;
+                discovery.ShowAt(random); await Task.Delay(90);
+                Check(discovery.IsOpen && discovery.Items.OfType<MenuFlyoutItem>().Count() == 4 &&
+                    discovery.Items.OfType<MenuFlyoutSubItem>().First().Items.Count == MainVM.Sites.Count &&
+                    discovery.Items.OfType<MenuFlyoutSubItem>().Last().Items.Count >= 1, "Random discovery menu lacks its four modes or platform and game filters.");
+                discovery.Hide();
+                var later = (NavigationViewItem)shell.FindName("WatchLaterItem");
+                Check(later.IsLoaded && later.ActualHeight >= 32, "Watch later is inaccessible in the shell.");
                 foreach (var pageType in new[] { typeof(Views.FavoritePage), typeof(Views.HistoryPage), typeof(Views.SettingsPage) })
                 {
                     var frame = (Frame)shell.FindName("frame");
@@ -111,8 +120,10 @@ internal static class UsabilityChecks
                             compact.Flyout.Hide();
                         }
                     }
-                    if (page.FindName("LocalFilter") is AutoSuggestBox filter)
+                    if (page is Views.FavoritePage or Views.HistoryPage)
                     {
+                        var filter = (AutoSuggestBox)page.FindName("HeaderSearch");
+                        Check(page.FindName("LocalFilter") == null, "A second search field is still present.");
                         var list = page.FindName("FavoriteList") as ListViewBase ?? (ListViewBase)page.FindName("HistoryList");
                         var before = list.Items.Count;
                         Check(before > 0, "No local records before filtering: " + page.GetType().Name);
@@ -137,6 +148,7 @@ internal static class UsabilityChecks
                     list.ScrollIntoView(item, ScrollIntoViewAlignment.Leading); await Task.Delay(120); page.UpdateLayout();
                     var card = (GridViewItem)list.ContainerFromItem(item);
                     Check(card.Focus(FocusState.Keyboard), "Could not focus the anchor card.");
+                    var beforeFocus = card.FocusState;
                     var y = card.TransformToVisual(list).TransformPoint(new Windows.Foundation.Point()).Y;
                     a.Live = false; b.Live = true;
                     ((Button)page.FindName("HeaderRefresh")).Command.Execute(null);
@@ -144,7 +156,7 @@ internal static class UsabilityChecks
                     var next = list.ContainerFromItem(item) as GridViewItem;
                     Check(next != null && Math.Abs(next.TransformToVisual(list).TransformPoint(new Windows.Foundation.Point()).Y - y) <= 2,
                         "Regrouping moved the visible anchor.");
-                    Check(next.FocusState == FocusState.Keyboard, "Regrouping lost keyboard focus.");
+                    Check(next.FocusState == FocusState.Keyboard, $"Regrouping lost keyboard focus: before {beforeFocus}, after {next.FocusState}, active {Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(list.XamlRoot)?.GetType().Name}, same container {ReferenceEquals(card,next)}.");
                 }
                 finally
                 {

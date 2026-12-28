@@ -34,7 +34,7 @@
         <TitleBar x:Name="BrowserTitleBar" Style="{StaticResource BrowserTitleBarStyle}"><Grid x:Name="BrowseHeader" Margin="0" MinHeight="72" ColumnSpacing="12">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock x:Name="PageTitle" Margin="0,0,8,0" Style="{StaticResource PageTitleStyle}" Text="我的关注"/>
-            <AutoSuggestBox x:Name="HeaderSearch" Grid.Column="2" design:PageDesign.Search="True" Style="{StaticResource BrowseSearchStyle}" Width="240" PlaceholderText="全平台搜索或粘贴链接" QueryIcon="Find" AutomationProperties.Name="全平台搜索或直播链接"/><Button x:Name="CompactSearch" Grid.Column="2" Style="{StaticResource ToolbarIconStyle}" Visibility="Collapsed" ToolTipService.ToolTip="全平台搜索" AutomationProperties.Name="全平台搜索" design:PageDesign.CompactSearch="True"><SymbolIcon Symbol="Find"/></Button>
+            <AutoSuggestBox x:Name="HeaderSearch" Grid.Column="2" design:PageDesign.Search="True" Style="{StaticResource BrowseSearchStyle}" Width="240" PlaceholderText="筛选关注，回车搜全平台" QueryIcon="Find" Text="{x:Bind favoriteVM.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="筛选关注或回车搜索全平台"/><Button x:Name="CompactSearch" Grid.Column="2" Style="{StaticResource ToolbarIconStyle}" Visibility="Collapsed" ToolTipService.ToolTip="筛选关注或全平台搜索" AutomationProperties.Name="筛选关注或全平台搜索" design:PageDesign.CompactSearch="True"><SymbolIcon Symbol="Find"/></Button>
             <StackPanel x:Name="HeaderActions" Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <Button x:Name="ManageFavorites" Width="112" Click="ManageFavorites_Click" Style="{StaticResource PageActionButtonStyle}">管理关注</Button>
                 <Grid Width="36" Height="36">
@@ -53,7 +53,7 @@
                 </Button>
             </StackPanel>
         </Grid></TitleBar>
-        <AutoSuggestBox x:Name="LocalFilter" Grid.Row="1" Margin="0,0,0,12" HorizontalAlignment="Left" Width="240" PlaceholderText="筛选关注：主播或平台" QueryIcon="Find" Text="{x:Bind favoriteVM.FilterText, Mode=TwoWay}" AutomationProperties.Name="筛选当前关注列表" Style="{StaticResource BrowseSearchStyle}"/>
+
         <Grid Grid.Row="3">
             <controls:MyAdaptiveGridView x:Name="FavoriteList" Padding="0" Margin="-8,0,-8,-8" CanLoadMore="False" DesiredWidth="400" IsItemClickEnabled="True" ItemClick="ls_ItemClick" ItemHeight="96" ItemsSource="{Binding Source={StaticResource FavoriteGroups}}" SelectionMode="None">
                 <controls:MyAdaptiveGridView.ItemsPanel>
@@ -90,17 +90,22 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition/>
-                            <ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <PersonPicture Width="48" Height="48" Background="{ThemeResource AppAvatarBrush}" BorderThickness="0" Foreground="{ThemeResource AppSelectionTextBrush}" perf:DecodedImage.Url="{x:Bind Path=Photo, Mode=OneWay}"/>
                             <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
                                 <TextBlock Style="{StaticResource BodyTextStyle}" Text="{x:Bind Path=UserName, Mode=OneWay}" FontSize="{StaticResource BodyTextSize}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Path=UserName, Mode=OneWay}"/>
-                                <TextBlock Style="{StaticResource SecondaryTextStyle}" Margin="0,4,0,0" FontSize="{StaticResource SecondaryTextSize}" Foreground="{ThemeResource ReadableSecondaryTextBrush}" Text="{x:Bind Path=SiteName, Mode=OneWay}"/>
+                                <TextBlock Style="{StaticResource SecondaryTextStyle}" Margin="0,4,0,0" FontSize="{StaticResource SecondaryTextSize}" Foreground="{ThemeResource ReadableSecondaryTextBrush}" Text="{x:Bind Path=SiteName, Mode=OneWay}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Path=SiteName, Mode=OneWay}"/>
                             </StackPanel>
-                            <Grid Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center">
-                                <Border Padding="10,5" CornerRadius="8" Background="{ThemeResource AppSelectionBrush}" Visibility="{x:Bind LiveStatus, Mode=OneWay}">
+                            <ToggleButton Grid.Column="2" Margin="6,0,0,0" VerticalAlignment="Center" Padding="0" Width="36" Height="36" CornerRadius="10"
+                                IsChecked="{x:Bind AlertEnabled, Mode=OneWay}" Click="Alert_Click" Tag="{Binding}"
+                                ToolTipService.ToolTip="{x:Bind AlertHint, Mode=OneWay}" AutomationProperties.Name="{x:Bind AlertHint, Mode=OneWay}">
+                                <FontIcon FontFamily="{StaticResource SegoeFluent}" Glyph="&#xEA8F;" FontSize="16"/>
+                            </ToggleButton>
+                            <Grid Grid.Column="3" Margin="8,0,0,0" VerticalAlignment="Center">
+                                <Border Padding="10,5" CornerRadius="8" Background="{ThemeResource OnAirSurfaceBrush}" Visibility="{x:Bind LiveStatus, Mode=OneWay}">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="{ThemeResource AppSelectionTextBrush}"/>
-                                        <TextBlock Style="{StaticResource SecondaryTextStyle}" Foreground="{ThemeResource AppSelectionTextBrush}" Text="直播中"/>
+                                        <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="{ThemeResource OnAirBrush}"/>
+                                        <TextBlock Style="{StaticResource SecondaryTextStyle}" Foreground="{ThemeResource OnAirBrush}" Text="直播中"/>
                                     </StackPanel>
                                 </Border>
                                 <Border Padding="10,5" CornerRadius="8" Background="{ThemeResource FavoriteOfflineSurfaceBrush}" Visibility="{x:Bind IsOffline, Mode=OneWay}">

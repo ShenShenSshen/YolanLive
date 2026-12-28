@@ -50,6 +50,30 @@ namespace YolanLive.WinUI.Helper
                 else Flush();
             }
         }
+        // Keep the existing settings file intact if writing the imported preferences fails.
+        internal static void ImportPreferences(Action apply, Action commitFavorites)
+        {
+            lock (Gate)
+            {
+                Flush();
+                var original = new Dictionary<string,JToken>(Values);
+                try
+                {
+                    apply();
+                    Flush();
+                    commitFavorites();
+                }
+                catch
+                {
+                    Values.Clear();
+                    foreach (var entry in original) Values[entry.Key] = entry.Value;
+                    dirty = true;
+                    Flush();
+                    throw;
+                }
+            }
+        }
+
         public static void Flush()
         {
             lock (Gate)

@@ -123,6 +123,7 @@ namespace YolanLive.Core
                     RoomID = item["roomid"].ToString(),
                     Title = item["title"].ToString(),
                     UserName = item["uname"].ToString(),
+                    UserAvatar = (string)item["face"],
                 });
             }
             return categoryResult;
@@ -151,6 +152,7 @@ namespace YolanLive.Core
                     RoomID = item["roomid"].ToString(),
                     Title = item["title"].ToString(),
                     UserName = item["uname"].ToString(),
+                    UserAvatar = (string)item["face"],
                 });
             }
             return categoryResult;
@@ -199,6 +201,7 @@ namespace YolanLive.Core
                     RoomID = item["roomid"].ToString(),
                     Title = Regex.Replace(item["title"].ToString(), @"<em.*?/em>", ""),
                     UserName = item["uname"].ToString(),
+                    UserAvatar = (string)item["face"],
                 });
             }
             searchResult.HasMore = searchResult.Rooms.Count > 0;

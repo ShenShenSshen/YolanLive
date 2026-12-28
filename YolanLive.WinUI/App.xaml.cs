@@ -38,9 +38,15 @@ public partial class App : Application
             {
                 if (Environment.GetCommandLineArgs().Contains("--readme-screenshots")) await ReadmeScreenshots.RunAsync(window);
                 else if (Environment.GetCommandLineArgs().Contains("--font-preview-capture")) await TypographyPreview.CaptureAsync(window);
+                else if (Environment.GetCommandLineArgs().Contains("--preview-tools-check")) await PreviewToolsChecks.RunAsync(window);
                 else if (Environment.GetCommandLineArgs().Contains("--player-controls-check")) await WatchingChecks.RunControlsAsync();
                 else if (Environment.GetCommandLineArgs().Contains("--fullscreen-toolbar-check")) await WatchingChecks.FullscreenToolbarAsync(window);
                 else if (Environment.GetCommandLineArgs().Contains("--random-browse-live")) await RandomBrowseChecks.LiveAsync(window);
+                else if (Environment.GetCommandLineArgs().Contains("--return-check"))
+                {
+                    await DatabaseHelper.InitializeDatabase();
+                    await RandomBrowseChecks.SameGamePlaybackAsync(window);
+                }
                 else if (Environment.GetCommandLineArgs().Contains("--random-browse-checks")) await RandomBrowseChecks.RunAsync(window);
                 else if (Environment.GetCommandLineArgs().Contains("--visual-checks")) await VisualDesignChecks.RunAsync(window);
                 else if (Environment.GetCommandLineArgs().Contains("--category-repro")) await CategoryRepro.RunAsync(window);
@@ -79,6 +85,7 @@ public partial class App : Application
             await WebAccount.For(LiveSite.Douyu).InitAsync();
             await DatabaseHelper.InitializeDatabase();
             OpenWindow(typeof(BaseFramePage), args.Arguments);
+            LiveAlerts.Start();
         }
         catch (Exception ex)
         {
@@ -117,6 +124,7 @@ public partial class App : Application
         window.Closed += (_, _) =>
         {
             Windows.Remove(window);
+            if (Windows.Count == 0) LiveAlerts.Shutdown();
             ActiveWindow = Windows.LastOrDefault();
         };
     }

@@ -27,7 +27,19 @@ public static class PlatformTabAnimation
         picker.ContainerContentChanging += ContainerChanged;
     }
     private static void PickerLoaded(object sender, RoutedEventArgs args) => RefreshUnderline((ListView)sender);
-    private static void PickerSelectionChanged(object sender, SelectionChangedEventArgs args) => RefreshUnderline((ListView)sender);
+    private static void PickerSelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        var picker = (ListView)sender;
+        RefreshUnderline(picker);
+        if (!picker.IsLoaded || args.RemovedItems.Count != 1 || args.AddedItems.Count != 1 ||
+            picker.ContainerFromItem(args.RemovedItems[0]) is not ListViewItem before ||
+            picker.ContainerFromItem(args.AddedItems[0]) is not ListViewItem after ||
+            after.ContentTemplateRoot is not FrameworkElement root || root.FindName("PlatformUnderline") is not Border mark) return;
+        var offset = before.TransformToVisual(after).TransformPoint(default);
+        // A wrapped tab must never animate across another row of text.
+        if (Math.Abs(offset.Y) < 1) InteractionMotion.Slide(mark,(float)offset.X,160);
+        else InteractionMotion.Reveal(mark,160);
+    }
     private static void ContainerChanged(ListViewBase sender, ContainerContentChangingEventArgs args)
         => sender.DispatcherQueue.TryEnqueue(() => { if (sender.IsLoaded) RefreshUnderline((ListView)sender); });
     private static void RefreshUnderline(ListView picker)

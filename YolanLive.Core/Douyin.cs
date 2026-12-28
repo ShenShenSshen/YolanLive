@@ -158,6 +158,7 @@ namespace YolanLive.Core
                     Title = item["room"]["title"].ToString(),
                     Cover = item["room"]["cover"]["url_list"][0].ToString(),
                     UserName = item["room"]["owner"]["nickname"].ToString(),
+                    UserAvatar = (string)item["room"]["owner"].SelectToken("avatar_thumb.url_list[0]"),
                     Online = item["room"]["room_view_stats"]?["display_value"]?.ToObject<int>() ?? 0,
                 };
                 items.Add(roomItem);
@@ -211,6 +212,7 @@ namespace YolanLive.Core
                     Title = item["room"]["title"].ToString(),
                     Cover = item["room"]["cover"]["url_list"][0].ToString(),
                     UserName = item["room"]["owner"]["nickname"].ToString(),
+                    UserAvatar = (string)item["room"]["owner"].SelectToken("avatar_thumb.url_list[0]"),
                     Online = item["room"]["room_view_stats"]?["display_value"]?.ToObject<int>() ?? 0,
                 };
                 items.Add(roomItem);

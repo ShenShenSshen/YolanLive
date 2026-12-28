@@ -89,6 +89,7 @@ namespace YolanLive.WinUI.ViewModels
             try
             {
                 DatabaseHelper.DeleteHistory(item.ID);
+                LocalGames.Forget(item);
                 Items.Remove(item);
                 UpdateGroups();
             }
@@ -110,6 +111,8 @@ namespace YolanLive.WinUI.ViewModels
                 }
 
                 DatabaseHelper.DeleteHistory();
+                LocalGames.Forget(null);
+                SettingHelper.SetValue("RecentTextSearch", new List<string>(), true);
                 Items.Clear();
                 UpdateGroups();
             }
